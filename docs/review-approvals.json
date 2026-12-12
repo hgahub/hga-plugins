@@ -1,1 +1,98 @@
-{}
+{
+  "cli-1": {
+    "sha256": "75a9eb3d0afbbbf60932e192ef1653dcefe658e13fbf53c87df0de3d0ee6355f",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "cli-2": {
+    "sha256": "a1b268252f4bcf0e182fecee889605f757a0b9b60e8acdca0b949dcd26facdb3",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "cli-3": {
+    "sha256": "b34a8f1c1e63f2c2a1769fd1fa5fa9af0b23359fd98060104598af8f2d721790",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "cli-4": {
+    "sha256": "b1f9f0b00e2d62e450516b7a939405955565df24f1b59454c1f752b1bc5158de",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "cli-5": {
+    "sha256": "e4fe0071b7b63751128f49ea9477c7de6b027ecd852b949c32df0008c197c09d",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "cli-6": {
+    "sha256": "e96dc5283ca219848c42ac3a089b5c0665f1707d8bf45d125e6069905fb4437c",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "library-1": {
+    "sha256": "11e860ed0388230a84d4e3ece6992690f15d18516bbd9fffbe8e7eda0179b190",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "library-2": {
+    "sha256": "92c9a6c4d6e48c0b2a42a013a08d5f3cb1782c99233bd0715ace0b040592a9a6",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "library-3": {
+    "sha256": "d8edb62495b08d2813162e77a80a5fbb631b06350e11bad2a7020bb82d83d3e9",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "library-4": {
+    "sha256": "29b538a6d13ae9809c2d668eaa0d2cbb851421061a71bdc68575c34ff0e9ca20",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "library-5": {
+    "sha256": "088152f4d0e0baf4bd60c2424901bc2e479455b45d736474cc8d917e1d6a316b",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "library-6": {
+    "sha256": "a0baded44c36192b0f0cbf9d1d1d152de1cb02674ef0303c63160f58c60ffc8f",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "web-service-1": {
+    "sha256": "e2efa129ef4b01f09812e35db2d0030e57bf7982d06610cae2c8f7ffabb794c1",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "web-service-2": {
+    "sha256": "076da332456968020107912f34d3b3019c2a1d7a20cb5e407372be77609a8b9a",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "web-service-3": {
+    "sha256": "f248f9022e7ed436b299aed549a8cc50f7244a4420faadadf46716f7412e1254",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "web-service-4": {
+    "sha256": "f39d1fc82d35bbe78abaa477d1c5821eacf74a493c8a95b551d19d54f9c11997",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "web-service-5": {
+    "sha256": "b8a62fd16849bc658bcee3be10091e1c2ff5523b5acf4a47637cbfa0caab594e",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "web-service-6": {
+    "sha256": "216b7eedc46dddbeac4306a304b5f0184f1522e166f2c7f4db7c5dde89d6a94e",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "mobile-1": {
+    "sha256": "6cc64e60ffb71c04e145c0656cb034479fd472ba66fc5e521e26feb7fc4211f1",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "mobile-2": {
+    "sha256": "02ac8e20407e6149eda03e45b043fcdf5307c7bfdd8f4629cd00e51812f28ee2",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "mobile-3": {
+    "sha256": "7ccd23a6dfd680078a9950580b76dba980f16ed85913e1358e5578b36ba95e73",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "mobile-4": {
+    "sha256": "be73fccc4fa0c5e45a98f9217cb0720b77e8e39d5f01023961a7a66e49202742",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "mobile-5": {
+    "sha256": "eaaa29a30306c07dbe18bf74671526f7406a46f2b4f44ae545f45130c92ac3df",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  },
+  "mobile-6": {
+    "sha256": "fc5377b0de0ed7d19fe03a6a0f7481d06aabf18faf1e0d6c32550060ccb1625f",
+    "source": "Owner confirmed all 24 expected alert labels in Codex on 2026-12-12 at 5ad2fe9. https://github.com/hgahub/hga-plugins/pull/183"
+  }
+}
