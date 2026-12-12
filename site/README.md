@@ -37,13 +37,28 @@ Anyone can fabricate a link, copy it or change it. No identity, build or evidenc
 
 Try a no-transfer statement alongside a reported marketing transfer. Supply a platform, build and date. Enter 50 sessions with zero crashes and leave freezes blank. Confirm that the preview shows the discrepancy, zero of 50 crashes and unknown freezes. Reject 51 of 50 crashes. Edit a preview and check that consent resets. Open an original v1 link after a v2 link. The pilot answers must return without stale measurements or warnings.
 
-## Cloudflare
+## Release workflow
 
-Use Wrangler 4 with an authorized account. Review the asset list before publishing. The dedicated Worker uses static assets only. Check the target account and existing Worker before deployment.
+Use one public static pilot during development. The [Site preflight workflow](../.github/workflows/site-preflight.yml) runs for PRs and main pushes that touch the site, its review fixtures or the workflow itself. Run it manually through GitHub Actions or reproduce it from the repository root with Node 22, npm and Bash.
 
 ```sh
-wrangler deploy --dry-run --config site/wrangler.jsonc
-wrangler deploy --config site/wrangler.jsonc
+bash site/preflight.sh
 ```
 
-After deployment, check the response headers from `public/_headers` and repeat the browser checks. To roll back a later update, redeploy the last reviewed revision.
+The check verifies the public file list, prints SHA-256 hashes, runs both test suites, dry-runs packaging for both Workers and exercises the bundled registry in disposable Miniflare storage. It uses synthetic data and needs no Cloudflare credentials. A green check does not deploy anything. The public pilot and its live data are never contacted by this workflow.
+
+### Release the static pilot
+
+1. Select the reviewed main commit in a clean checkout. Record its full SHA and the previous known-good pilot SHA. Verify the Site preflight result for that commit and complete the browser checks above. If you add a public file, review the allowlist in `check-pilot.mjs` as part of the change.
+2. With the intended Cloudflare account and an approved release, deploy only the static Worker. The registry has a separate [maintainer review requirement](registry/README.md). Never substitute its config here.
+3. Record the deployment version, run the read-only check below and repeat the browser checks on the live pilot. The command compares all four served files and the global headers in `public/_headers` against the checkout. The endpoint is fixed in the script. A mismatch before deployment is expected when the checkout differs from the live release.
+4. To roll back, redeploy the last known-good static revision and verify it against its own asset files. Keep this verification script available for older revisions. Check link compatibility before rollback, since a v1 reader cannot open v2 links.
+
+```sh
+wrangler deploy --config site/wrangler.jsonc
+node site/check-pilot.mjs --live
+```
+
+### When to add hosted staging
+
+The current [workers.dev address](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/) is public without a custom domain. Use public-safe examples only. Start a private hosted environment before the first integration that needs remote identity, persistent publication, withdrawal or recovery testing. Use a separate Worker name, storage namespace and credentials. Explicitly protect or disable public and preview URLs, and verify isolation before accepting synthetic writes. A local run cannot verify remote permissions, routing or recovery.

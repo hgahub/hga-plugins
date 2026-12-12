@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# The same disposable checks run locally and in CI. No Cloudflare login or remote bindings.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+node site/check-pilot.mjs
+node --test site/disclosure.test.mjs site/registry.test.mjs
+
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+export WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH="$tmp/logs"
+npm install --prefix "$tmp" --no-audit --no-fund --ignore-scripts wrangler@4.92.0 miniflare@4.20260515.0
+wrangler="$tmp/node_modules/.bin/wrangler"
+"$wrangler" deploy --dry-run --config site/wrangler.jsonc --outdir "$tmp/pilot"
+"$wrangler" deploy --dry-run --config site/registry/wrangler.jsonc --outdir "$tmp/registry"
+node site/registry/smoke.mjs "$tmp/registry/worker.js"

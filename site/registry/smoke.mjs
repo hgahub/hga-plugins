@@ -8,6 +8,11 @@ import { projectV2 } from "../public/disclosure.mjs";
 const bundle = resolve(process.argv[2]);
 const { Miniflare } = createRequire(bundle)("miniflare");
 const script = readFileSync(bundle, "utf8");
+const config = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url), "utf8"));
+assert.equal(config.name, "hga-disclosure-registry-prototype");
+assert.equal(config.vars.PUBLICATION_MODE, "disabled");
+const [binding] = config.durable_objects.bindings;
+assert.ok(config.migrations.some((m) => m.new_sqlite_classes?.includes(binding.class_name)));
 const tokens = {},
   credentials = {};
 for (const name of ["moderator", "alice", "bob"]) {
@@ -35,9 +40,9 @@ const data = projectV2(
 const opts = {
   script,
   modules: true,
-  compatibilityDate: "2026-05-01",
-  durableObjects: { REGISTRY: { className: "Registry", useSQLite: true } },
-  bindings: { PUBLICATION_MODE: "disabled", PUBLICATION_TRUST: grant },
+  compatibilityDate: config.compatibility_date,
+  durableObjects: { [binding.name]: { className: binding.class_name, useSQLite: true } },
+  bindings: { PUBLICATION_MODE: config.vars.PUBLICATION_MODE, PUBLICATION_TRUST: grant },
 };
 const mf = new Miniflare(opts);
 async function call(path, actor, body, expected = 200) {
