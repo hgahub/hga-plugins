@@ -17,9 +17,25 @@ The demo uses the tiny-app smoke fixture, reviewed on 2026-12-12 with HGA 1.5.0.
 
 ## Public format and limits
 
-The v1 fragment contains a JSON array with format version, app name, release version, date, HGA version, fixed-order result codes and answer indexes. Keep old decoders when adding versions. The allowlist in `public/disclosure.mjs` drops all other fields. Never render report HTML. Missing evidence maps to unknown. This is a conservative projection, not full source or report validation.
+The private HGA JSON schema and the public link format evolve independently. Both readers accept the original twelve check positions. The site emits v2 from a schema 1 report. No raw HTML, evidence, repository, commit, file path, command, summary or free-text note is projected. Treat the public app name, release version and build ID as public user input. Do not put secrets in them.
 
-Anyone can fabricate a link, copy it or change it. No identity, build or evidence is authenticated. The link cannot be withdrawn. Do not include private data. Do not automatically publish from the local review skill. See #167, #168 and #169 for the next steps.
+The URL fragment is `#r/` followed by URI-encoded JSON, limited to 2,400 characters including the prefix. Never reorder existing choices or check positions. Version changes are required for new semantics. See [the allowlist](public/disclosure.mjs) and [round-trip tests](disclosure.test.mjs).
+
+| Format | JSON array in wire order |
+| --- | --- |
+| v1 (pilot) | `[1, name, version, reviewed, hga, results, statements]` |
+| v2 | `[2, name, version, reviewed, hga, results, answers, platform, build, declared, run]` |
+
+- **Source checks.** The date comes from the local review. The result string uses `+`, `-` and `?` for reported passes, reported failures and unknowns. Missing, unsupported, informational or excluded results stay unknown. A passing test run requires command evidence with zero exit status and no conflicting exit status. Source results never populate statements or measurements.
+- **Developer statements.** V1 retains its five positional answers. V2 uses exactly the eleven keys in `fields`. Each integer identifies an answer, starting at 1. Zero means unknown. The developer can give a separate declaration date. Off-device purpose, categories, recipients and consent describe the whole app. Marketing data and recipients cover the marketing subset. Retention, export, stored data deletion, account deletion and uninstall are independent answers.
+- **Runtime observations.** The developer can report one sample for the named release. It requires a platform, public build ID and measurement date. The site runs no app and does not attest that the source matches the build. Missing measurements use `run: null`. A supplied run has exactly `date`, `transfer`, `sessions`, `crashed` and `unresponsive`. Network activity uses an index into `transfers`, starting with unknown. A network-only observation leaves all three counts null. Each measured session count is an integer from zero through the session total (1 to 1,000,000,000). The same session can crash and freeze. A null count means unmeasured.
+- **Uncertainty.** Unspecified platform uses zero. Missing build or declaration date uses null. Dates are calendar dates in YYYY-MM-DD format. A discrepancy warning keeps both inputs visible, including when a no-transfer claim conflicts with reported traffic. Warnings cover selected combinations only. Neither passing checks nor a quiet network sample establish the absence of data leaks.
+
+Anyone can fabricate a link, copy it or change it. No identity, build or evidence is authenticated. The link cannot be withdrawn. Do not automatically publish from the local review skill. Publisher verification and the directory are separate work in #168 and #169.
+
+### Browser regression checks
+
+Try a no-transfer statement alongside a reported marketing transfer. Supply a platform, build and date. Enter 50 sessions with zero crashes and leave freezes blank. Confirm that the preview shows the discrepancy, zero of 50 crashes and unknown freezes. Reject 51 of 50 crashes. Edit a preview and check that consent resets. Open an original v1 link after a v2 link. The pilot answers must return without stale measurements or warnings.
 
 ## Cloudflare
 

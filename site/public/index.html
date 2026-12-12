@@ -94,9 +94,30 @@
             <label>Public app name<input required maxlength="60" id="name" placeholder="Tiny App" /></label
             ><label>App version<input required id="version" maxlength="24" placeholder="1.0.0" /></label>
           </div>
-          <h3>Optional developer statements</h3>
-          <p>Use Unknown if none of the options tells the whole story.</p>
-          <div id="questions"></div>
+          <div class="grid">
+            <label>Platform<select id="platform"></select></label>
+            <label>Public build ID<input id="build" maxlength="24" placeholder="Optional, e.g. 104" /></label>
+          </div>
+          <h2>Developer statements</h2>
+          <p>Describe this release. Leave a field unknown if one answer cannot capture it.</p>
+          <label>Statement date · optional<input type="date" id="declared" /></label>
+          <div class="grid" id="questions"></div>
+          <h2>Runtime observations</h2>
+          <p>
+            Optional. Use one test window on the platform and build above. Leave unmeasured counts blank.
+            Enter zero only if you measured the outcome and saw no affected sessions.
+          </p>
+          <div class="grid">
+            <label>Measurement date<input type="date" id="measured" /></label>
+            <label>Network activity<select id="transfer"></select></label>
+            <label>Sessions measured<input type="number" min="1" max="1000000000" id="sessions" /></label>
+            <label>Sessions with a crash<input type="number" min="0" id="crashed" /></label>
+            <label>Sessions with a freeze<input type="number" min="0" id="unresponsive" /></label>
+          </div>
+          <p>
+            Sharing a measurement requires the date, platform and public build ID. Never enter private
+            identifiers.
+          </p>
           <button>Preview disclosure</button>
           <p role="alert" id="error"></p>
         </form>
@@ -110,8 +131,10 @@
           verified the publisher, the report or the installed build. Ask the developer for supporting
           evidence.
         </aside>
+        <aside id="conflicts" hidden></aside>
         <h2>Developer statements</h2>
         <div id="statements"></div>
+        <div id="runtime"></div>
         <h2>Selected HGA results</h2>
         <p id="scope"></p>
         <div id="topics"></div>
@@ -119,7 +142,7 @@
           <h2>Before sharing</h2>
           <p>
             The link contains the public fields above. It can be copied, edited, saved in browser history or
-            forwarded. You cannot revoke it. Keep private details out of the name and version.
+            forwarded. You cannot revoke it. Keep private details out of the name, version and build ID.
           </p>
           <label class="consent"
             ><input type="checkbox" id="agree" /> I own this app or have permission to share these fields
@@ -140,11 +163,27 @@
           browser extracts the report date, HGA version and twelve check statuses. Missing and informational
           results appear as unknown. Report text, repository details, code and command output are excluded.
         </p>
+        <h2>Three sources of information</h2>
+        <p>
+          Version 2 links separate developer statements from HGA checks and runtime observations. The
+          developer supplies the platform, public build ID, statement date and optional measurements. A
+          missing answer stays unknown. Account deletion, erasing stored data and uninstalling the app are
+          separate actions. Earlier pilot links retain their five original questions.
+        </p>
+        <p>
+          Crash and freeze counts describe affected sessions in one reported test window. A session can count
+          toward both. Zero is meaningful only for that sample. A transfer may be legitimate. Seeing no
+          transfer during a run cannot rule out a leak.
+        </p>
+        <p>
+          The reader highlights a few discrepancies involving transfers, marketing, consent, retention or
+          export. Both entries remain visible. A library in the code does not prove that the app sent data.
+        </p>
         <h2>What it cannot prove</h2>
         <p>
           A review describes a checkout. A store build can differ. The app may change after the review. No
-          publisher identity, test output or runtime traffic is authenticated here. These links are
-          self-reports, not certifications.
+          publisher identity, test output or runtime traffic is authenticated here. Anyone with the link can
+          edit these self-reported results.
         </p>
         <h2>Where your data goes</h2>
         <p>

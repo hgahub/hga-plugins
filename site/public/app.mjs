@@ -1,4 +1,16 @@
-import { topics, questions, checks, project, encode, decode } from "./disclosure.mjs";
+import {
+  topics,
+  questions,
+  checks,
+  fields,
+  platforms,
+  transfers,
+  conflicts,
+  measurementError,
+  projectV2,
+  encode,
+  decode,
+} from "./disclosure.mjs";
 
 const $ = (id) => document.getElementById(id);
 function add(parent, tag, text, cls = "") {
@@ -8,26 +20,94 @@ function add(parent, tag, text, cls = "") {
   parent.append(node);
   return node;
 }
-const selects = questions.map(([question, ...choices]) => {
-  const select = add(add($("questions"), "label", question), "select", "");
-  for (const answer of ["Unknown", ...choices]) add(select, "option", answer);
+function options(select, choices) {
+  for (const choice of choices) add(select, "option", choice);
   return select;
+}
+const selects = Object.entries(fields).map(([key, [question, ...choices]]) => {
+  const select = add(add($("questions"), "label", question), "select", "");
+  select.id = "answer-" + key;
+  return [key, options(select, ["Unknown", ...choices])];
 });
+options($("platform"), platforms);
+options($("transfer"), transfers);
+
+function measurement() {
+  const date = $("measured").value;
+  const transfer = $("transfer").selectedIndex;
+  const count = (id) => ($(id).value === "" ? null : $(id).valueAsNumber);
+  const sessions = count("sessions");
+  const crashed = count("crashed");
+  const unresponsive = count("unresponsive");
+  if (!date && !transfer && sessions === null && crashed === null && unresponsive === null) return null;
+  return { date, transfer, sessions, crashed, unresponsive };
+}
+
+function showRuntime(run) {
+  const box = $("runtime");
+  box.replaceChildren();
+  add(box, "h2", "Runtime observations");
+  if (!run) {
+    add(box, "p", "Unknown. No runtime measurements were supplied for this release.");
+    return;
+  }
+  add(
+    box,
+    "p",
+    "Reported by the developer for the build above on " + run.date + ". HGA did not repeat this run.",
+  );
+  add(add(box, "div", "Network activity", "row"), "em", transfers[run.transfer]);
+  for (const [label, value] of [
+    ["Sessions with a crash", run.crashed],
+    ["Sessions with a freeze", run.unresponsive],
+  ]) {
+    add(add(box, "div", label, "row"), "em", value === null ? "Unknown" : value + " of " + run.sessions);
+  }
+  add(
+    box,
+    "p",
+    "A session can include both events. These observations cover one sample and cannot rule out leaks or predict uptime.",
+  );
+}
 let draft;
 function display(data, kind) {
-  const [, name, version, date, hga, results, statements] = data;
-  $("kind").textContent = kind;
+  const [format, name, version, date, hga, results, statements, platform, build, declared, run] = data;
+  $("kind").textContent = kind + " · Disclosure v" + format;
   $("appName").textContent = name;
-  $("meta").textContent = "Version " + version + " · Reviewed " + date + " · HGA " + hga;
+  $("meta").textContent =
+    "Version " +
+    version +
+    (format === 2
+      ? " · Platform " + platforms[platform] + " · Build " + (build ?? "unknown")
+      : " · Pilot link");
+  const warnings = conflicts(data);
+  $("conflicts").hidden = !warnings.length;
+  $("conflicts").replaceChildren();
+  if (warnings.length) {
+    add($("conflicts"), "strong", "Check these differences");
+    for (const text of warnings) add($("conflicts"), "p", text);
+  }
   $("statements").replaceChildren();
-  questions.forEach(([q, ...answers], i) => {
-    add(add($("statements"), "div", q, "row"), "em", answers[statements[i] - 1] ?? "Unknown");
-  });
+  add($("statements"), "p", declared ? "Declared on " + declared : "Statement date unknown");
+  const entries = format === 1 ? questions.entries() : Object.entries(fields);
+  for (const [key, choices] of entries) {
+    add(
+      add($("statements"), "div", choices[0], "row"),
+      "em",
+      statements[key] ? choices[statements[key]] : "Unknown",
+    );
+  }
+  showRuntime(run);
   $("scope").textContent =
+    "Source review · " +
+    date +
+    " · HGA " +
+    hga +
+    " · " +
     results.replaceAll("?", "").length +
     " of " +
     checks.length +
-    " selected checks have results. Expand a topic to see its limits.";
+    " selected checks have results. The reviewed checkout may differ from the installed build.";
   $("topics").replaceChildren();
   let i = 0;
   for (const [label, rows, limit] of topics) {
@@ -59,7 +139,31 @@ function route() {
     else {
       if (hash === "#example")
         display(
-          [1, "Tiny App", "demo", "2026-12-12", "1.5.0", "+?++++++--++", [0, 0, 1, 1, 2]],
+          [
+            2,
+            "Tiny App",
+            "demo",
+            "2026-12-12",
+            "1.5.0",
+            "+?++++++--++",
+            {
+              purpose: 0,
+              categories: 0,
+              recipients: 0,
+              consent: 0,
+              marketing: 0,
+              partners: 0,
+              retention: 1,
+              export: 3,
+              erasure: 3,
+              deletion: 1,
+              uninstall: 2,
+            },
+            0,
+            null,
+            null,
+            null,
+          ],
           "Example · local task list",
         );
       else if (hash === "#preview" && draft) display(draft, "Private preview");
@@ -87,16 +191,27 @@ $("builder").onsubmit = async (event) => {
   try {
     const report = JSON.parse(await file.text());
     if (file !== $("file").files[0] || location.hash !== "#share") return;
-    draft = project(
-      report,
-      $("name").value.trim(),
-      $("version").value.trim(),
-      selects.map((s) => s.selectedIndex),
-    );
+    const run = measurement();
+    const platform = $("platform").selectedIndex;
+    const build = $("build").value.trim() || null;
+    const error = measurementError(run, platform, build);
+    if (error) {
+      $("error").textContent = error;
+      return;
+    }
+    draft = projectV2(report, {
+      name: $("name").value.trim(),
+      version: $("version").value.trim(),
+      platform,
+      build,
+      declared: $("declared").value || null,
+      answers: Object.fromEntries(selects.map(([key, select]) => [key, select.selectedIndex])),
+      run,
+    });
     location.hash = "preview";
   } catch {
     $("error").textContent =
-      "Check the schema 1 HGA JSON, public app name and version. Use letters, numbers, dots or dashes for the version.";
+      "Check the schema 1 HGA JSON, app name and dates. Use letters, numbers, dots, underscores or dashes for the version and build ID.";
   }
 };
 $("agree").onchange = () => {

@@ -408,3 +408,27 @@ small {
     font-size: 14px;
   }
 }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 16px;
+}
+.grid > label,
+input,
+select {
+  min-width: 0;
+}
+#conflicts {
+  color: #773410;
+  background: #fff3e4;
+  border-color: #dfb890;
+}
+#conflicts p {
+  color: inherit;
+  margin-bottom: 0;
+}
+@media (max-width: 620px) {
+  .grid {
+    display: block;
+  }
+}
