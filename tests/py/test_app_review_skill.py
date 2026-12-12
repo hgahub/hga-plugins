@@ -103,7 +103,7 @@ def test_every_scripted_and_tool_check_has_its_code():
 
 @pytest.mark.parametrize("secret", [
     FAKE_TOKEN, "AKIA" + "IOSFODNN7ABCDEFG", "password = hunter42xyz", "Bearer " + "abcDEF123456ghiJKL7890xyz",
-    "-----BEGIN RSA PRIVATE KEY-----",
+    "-----BEGIN RSA " + "PRIVATE KEY-----",
 ])
 def test_mask_leaves_nothing_the_engine_calls_a_credential(secret):
     masked = rv.mask(f"value: {secret} end")
@@ -872,3 +872,67 @@ def test_legacy_python_dependency_detection(monkeypatch):
     assert rv.python_dependencies(project + 'dependencies = [\n# comment\n"demo"\n]') is True
     assert rv.python_dependencies(project + 'dependencies = []') is False
     assert rv.python_dependencies(project + 'dynamic = ["dependencies"]') is None
+
+
+@pytest.mark.parametrize("profile,focus,expected", [
+    ("cli", "architecture.dependency_manifest", "not_assessed"),
+    ("library", "reliability.runtime_pinned", "not_assessed"),
+    ("web-service", "performance.benchmarks_exist", "failed"),
+    ("mobile", "performance.benchmarks_exist", "not_assessed"),
+])
+def test_profile_preserves_observations_and_strict_provenance(tmp_path, gitenv, profile, focus, expected):
+    files = {"app.py": "print(1)"} if profile == "cli" else {"app.js": "start()", "package.json": "{}"}
+    repo = make_repo(tmp_path / "r", files)
+    scan = tmp_path / "scan.json"
+    proc = cli("scan", repo, "--profile", profile, "--strict", "--no-tools", "-o", scan)
+    assert proc.returncode == 0, proc.stderr
+    data = json.loads(scan.read_text(encoding="utf-8"))
+    report, errors, _ = rv.assemble(data, [], "hu")
+    assert not errors and not rv.strict_errors(repo, report, data, [])
+    assert report["profile"] == profile
+    row = by_id(report)[focus]
+    assert row["status"] == expected and row["summary"] and row["evidence"]
+    assert profile in row.get("reason", row["summary"])
+    excluded = by_id(report)["support.agent_instructions"]
+    assert excluded["applicable"] is False and excluded["reason"] and excluded["evidence"]
+    assert "Alkalmazásprofil" in ar.render(report)
+    report["profile"] = "generic"
+    assert rv.strict_errors(repo, report, data, [])
+    report["profile"] = "unknown"
+    assert ar.validate(report)
+
+
+def test_profile_change_is_not_a_fix_or_regression(tmp_path, gitenv):
+    repo = make_repo(tmp_path / "r", {"app.py": "print(1)"})
+    old, new = [rv.assemble(rv.scan(repo, "en", False, profile=p), [])[0] for p in ("generic", "cli")]
+    assert "profile" not in old and not ar.validate(old)
+    for before, after in ((old, new), (new, old)):
+        cmp = ar.compare(before, after)
+        assert not cmp["new"] and not cmp["fixed"]
+        assert {it["check_id"] for it in cmp["other_changes"]} == {
+            "architecture.dependency_manifest", "performance.benchmarks_exist", "support.agent_instructions"}
+        assert "Different profiles" in ar.render(after, before)
+    assert rv.repeat([old, new])["deterministic_differences"][0]["check_id"] == "profile"
+    with pytest.raises(rv.UsageError):
+        rv.scan(repo, "en", False, profile="unknown")
+
+
+def test_credential_context_preserves_strong_signals_and_masks_values(tmp_path, gitenv):
+    generated = "token = " + "uuid.uuid4().hex"
+    sample = "password = " + "demo2468"
+    quoted = f'parse("{sample}")'
+    header = "-----BEGIN RSA " + "PRIVATE KEY-----"
+    repo = make_repo(tmp_path / "r", {"test_db.py": generated + "\n" + quoted})
+    path = repo / "test_db.py"
+    for extra in ("", sample, f'"{header}"', f'{quoted}, "{FAKE_TOKEN}"', f"{quoted}, {sample}"):
+        path.write_text((generated + "\n" + quoted + "\n") * rv.MAX_EVIDENCE + extra, encoding="utf-8")
+        data = rv.scan(repo, "en", False, strict=True, profile="library")
+        report, errors, _ = rv.assemble(data, [])
+        assert not errors and not rv.strict_errors(repo, report, data, [])
+        row = by_id(report)["security.credential_patterns"]
+        assert row["status"] == ("failed" if extra else "not_assessed")
+        assert "UUID" in row["summary"] and "example" in row["summary"]
+        assert row["evidence"][0]["line"] == (2 * rv.MAX_EVIDENCE + 1 if extra else 2)
+        assert all(value not in json.dumps(report) for value in (FAKE_TOKEN, "demo2468", header))
+    ctx = {"texts": [("settings.py", quoted)]}
+    assert rv.check_credentials(ctx, {"check_id": "security.credential_patterns"})["status"] == "failed"
