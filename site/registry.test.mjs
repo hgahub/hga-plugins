@@ -1,0 +1,373 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash, randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { projectV2 } from "./public/disclosure.mjs";
+import { handle, prune } from "./registry/registry.mjs";
+
+const day = 86_400_000;
+const start = Date.now();
+const original = JSON.parse(
+  readFileSync(new URL("../plugins/hga/skills/app-review/assets/example-report.json", import.meta.url)),
+);
+const proof = {
+  id: "proof-a",
+  publisher: "alice",
+  app: "test.app",
+  name: "Demo",
+  version: "1.0",
+  build: "108",
+  platform: 1,
+  artifactSha256: "a".repeat(64),
+  verifiedAt: start,
+  expiresAt: start + 30 * day,
+};
+const disclosure = projectV2(original, proof);
+const submission = { proof: proof.id, disclosure, consent: true, replaces: null };
+
+function fixture() {
+  // Emulate the synchronous SQLite-backed storage surface, including commit/rollback and copy semantics.
+  let rows = new Map();
+  const storage = {
+    kv: {
+      get: (key) => structuredClone(rows.get(key)),
+      put: (key, value) => rows.set(key, structuredClone(value)),
+      delete: (key) => rows.delete(key),
+      list: ({ prefix }) =>
+        [...rows.keys()]
+          .sort()
+          .filter((k) => k.startsWith(prefix))
+          .map((k) => [k, structuredClone(rows.get(k))]),
+    },
+    transactionSync(fn) {
+      const before = new Map(rows);
+      try {
+        return fn();
+      } catch (error) {
+        rows = before;
+        throw error;
+      }
+    },
+  };
+  const tokens = {};
+  const credentials = {};
+  for (const actor of ["alice", "bob", "moderator"]) {
+    tokens[actor] = randomBytes(32).toString("hex");
+    credentials[actor] = createHash("sha256").update(tokens[actor]).digest("hex");
+  }
+  const env = {
+    PUBLICATION_MODE: "maintainer-reviewed-v1",
+    PUBLICATION_TRUST: JSON.stringify({ credentials, proofs: [proof] }),
+  };
+  let time = start;
+  async function send(path, actor, input, expected = 200) {
+    const headers = { "content-type": "application/json" };
+    if (actor) headers.authorization = "Bearer " + (tokens[actor] ?? actor);
+    const request = new Request("https://registry.test" + path, {
+      method: input === undefined ? "GET" : "POST",
+      headers,
+      body: JSON.stringify(input),
+    });
+    const response = await handle(request, storage, env, () => time++);
+    if (Array.isArray(expected)) assert.ok(expected.includes(response.status), path);
+    else assert.equal(response.status, expected, path);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    return response.json();
+  }
+  async function publish() {
+    const { id } = await send("/submissions", "alice", submission);
+    await send("/reports/" + id + "/approve", "moderator", {});
+    return id;
+  }
+  return {
+    send,
+    publish,
+    env,
+    storage,
+    advance: (ms) => {
+      time += ms;
+    },
+    sweep: () => prune(storage, env, time),
+    stored: () => JSON.stringify([...rows]),
+    history: () => send("/history", "moderator"),
+  };
+}
+
+test("the prototype ships disabled and missing or ambiguous trust fails closed", async () => {
+  const config = JSON.parse(readFileSync(new URL("./registry/wrangler.jsonc", import.meta.url)));
+  assert.equal(config.vars.PUBLICATION_MODE, "disabled");
+  assert.equal(config.workers_dev, false);
+  assert.equal(config.preview_urls, false);
+  const f = fixture();
+  const { credentials } = JSON.parse(f.env.PUBLICATION_TRUST);
+  const mode = f.env.PUBLICATION_MODE;
+  for (const value of [undefined, config.vars.PUBLICATION_MODE, "true"]) {
+    f.env.PUBLICATION_MODE = value;
+    await f.send("/submissions", "alice", submission, 503);
+  }
+  f.env.PUBLICATION_MODE = mode;
+  for (const value of [
+    undefined,
+    "{}",
+    JSON.stringify({ credentials: { ...credentials, bob: credentials.alice }, proofs: [proof] }),
+    JSON.stringify({ credentials, proofs: [proof, { ...proof, id: "duplicate" }] }),
+    JSON.stringify({ credentials, proofs: [{ ...proof, expiresAt: start + 91 * day }] }),
+    JSON.stringify({
+      credentials,
+      proofs: [proof, { ...proof, id: "other", publisher: "bob", version: "2" }],
+    }),
+  ]) {
+    f.env.PUBLICATION_TRUST = value;
+    await f.send("/submissions", "alice", submission, 503);
+  }
+  assert.equal(f.stored(), "[]");
+});
+
+test("proofs reject names that cannot be encoded in a disclosure", async () => {
+  const f = fixture();
+  const trust = JSON.parse(f.env.PUBLICATION_TRUST);
+  for (const name of ["Demo: Notes", "a".repeat(61), "   ", null]) {
+    trust.proofs[0].name = name;
+    f.env.PUBLICATION_TRUST = JSON.stringify(trust);
+    assert.throws(() => projectV2(original, { ...proof, name }), /Invalid disclosure/);
+    await f.send("/reports", null, undefined, 503);
+  }
+  assert.equal(f.stored(), "[]");
+});
+
+test("a matching proof and disclosure accept 60 Unicode code points", async () => {
+  const f = fixture();
+  const trust = JSON.parse(f.env.PUBLICATION_TRUST);
+  const name = "Árvíz " + "𐐀".repeat(54);
+  trust.proofs[0].name = name;
+  f.env.PUBLICATION_TRUST = JSON.stringify(trust);
+  const data = projectV2(original, { ...proof, name });
+  const { id } = await f.send("/submissions", "alice", { ...submission, disclosure: data });
+  await f.send("/reports/" + id + "/approve", "moderator", {});
+  assert.equal((await f.send("/reports/" + id)).proof.name, name);
+});
+
+test("only explicit consent and an active proof for the exact release can create a submission", async () => {
+  const f = fixture();
+  for (const actor of [null, "bob", "moderator"]) await f.send("/submissions", actor, submission, 403);
+  await f.send("/submissions", randomBytes(32).toString("hex"), submission, 401);
+  await f.send("/submissions", "alice", { ...submission, proof: "unknown" }, 403);
+  for (const [index, value] of [
+    [0, 1],
+    [1, "Other"],
+    [2, "2.0"],
+    [7, 2],
+    [8, "109"],
+  ]) {
+    await f.send("/submissions", "alice", { ...submission, disclosure: disclosure.with(index, value) }, 400);
+  }
+  const trust = JSON.parse(f.env.PUBLICATION_TRUST);
+  trust.proofs[0].verifiedAt += day;
+  f.env.PUBLICATION_TRUST = JSON.stringify(trust);
+  await f.send("/submissions", "alice", submission, 403);
+  assert.equal(f.stored(), "[]");
+});
+
+test("raw reports, nested extra fields, oversized input and implicit consent never reach storage", async () => {
+  const f = fixture();
+  const raw = { ...original, checks: original.checks.slice(0, 1) };
+  for (const changes of [
+    { consent: false },
+    { consent: undefined },
+    { consent: 1 },
+    { report: raw },
+    { publisher: "alice" },
+    { disclosure: raw },
+    { disclosure: disclosure.with(6, { ...disclosure[6], notes: "private" }) },
+    { disclosure: [...disclosure, "private"] },
+  ]) {
+    await f.send("/submissions", "alice", { ...submission, ...changes }, 400);
+  }
+  await f.send("/submissions", "alice", { text: "x".repeat(4097) }, 413);
+  assert.equal(f.stored(), "[]");
+  await f.publish();
+  assert.doesNotMatch(f.stored(), /acme|repository|excerpt|command|evidence|Authorization|Bearer/);
+  assert.doesNotMatch(JSON.stringify(await f.history()), /disclosure|Demo|credentials/);
+});
+
+test("pending content is private and a publisher cannot approve their own submission", async () => {
+  const f = fixture();
+  const { id } = await f.send("/submissions", "alice", submission);
+  const path = "/reports/" + id;
+  assert.deepEqual(await f.send("/reports"), []);
+  await f.send(path, null, undefined, 404);
+  await f.send(path + "/approve", "alice", {}, 403);
+  await f.send(path + "/feedback", null, { reason: "abuse" }, 404);
+  await f.send("/moderation", "alice", undefined, 403);
+  assert.equal((await f.send("/moderation", "moderator"))[0].pending.id, id);
+  await f.send(path + "/approve", "moderator", {});
+  await f.send(path + "/approve", "moderator", {}, 409);
+  const view = await f.send(path);
+  assert.equal(view.independentReview, "unknown");
+  assert.deepEqual(view.proof, proof);
+  assert.deepEqual(view.disclosure, disclosure);
+  assert.deepEqual(await f.send("/reports"), [view]);
+  assert.deepEqual(await f.send("/history", "bob"), []);
+  await f.send("/history", null, undefined, 403);
+});
+
+test("revisions use a current predecessor, remain private until approval and invalidate old links", async () => {
+  const f = fixture();
+  const first = await f.publish();
+  const correction = {
+    ...submission,
+    replaces: first,
+    disclosure: disclosure.with(6, { ...disclosure[6], consent: 2 }),
+  };
+  await f.send("/submissions", "bob", correction, 403);
+  await f.send("/submissions", "alice", submission, 409);
+  const { id } = await f.send("/submissions", "alice", correction);
+  await f.send("/submissions", "alice", correction, 409);
+  assert.equal((await f.send("/reports"))[0].id, first);
+  await f.send("/reports/" + id + "/approve", "moderator", {});
+  await f.send("/reports/" + first, null, undefined, 404);
+  await f.send("/submissions", "alice", correction, 409);
+  const listed = await f.send("/reports");
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].replaces, first);
+  assert.equal(listed[0].disclosure[6].consent, 2);
+  assert.ok((await f.history()).some((e) => e.action === "superseded" && e.revision === first));
+});
+
+test("withdrawal removes the listing, content and pending correction together", async () => {
+  const f = fixture();
+  const first = await f.publish();
+  const { id } = await f.send("/submissions", "alice", { ...submission, replaces: first });
+  for (const actor of [null, "bob", "moderator"])
+    await f.send("/reports/" + first + "/withdraw", actor, {}, 403);
+  await f.send("/reports/" + first + "/withdraw", "alice", {});
+  await f.send("/reports/" + id + "/approve", "moderator", {}, 404);
+  await f.send("/reports/" + first, null, undefined, 404);
+  assert.deepEqual(await f.send("/reports"), []);
+  assert.doesNotMatch(f.stored(), /disclosure|Demo/);
+  const replacement = await f.publish();
+  assert.notEqual(first, replacement);
+  await f.send("/reports/" + first, null, undefined, 404);
+});
+
+test("feedback is bounded per revision and case handling cannot change the report", async () => {
+  const f = fixture();
+  const path = "/reports/" + (await f.publish());
+  await f.send(path + "/feedback", null, { reason: "correction", comment: "private" }, 400);
+  for (const reason of ["correction", "abuse", "abuse"]) await f.send(path + "/feedback", null, { reason });
+  const queue = await f.send("/moderation", "moderator");
+  assert.deepEqual(queue[0].current.flags, ["correction", "abuse"]);
+  assert.equal((await f.history()).filter((e) => e.action === "abuse").length, 1);
+  assert.equal((await f.send(path)).flags, undefined);
+  await f.send(path + "/dismiss", "moderator", {});
+  assert.deepEqual(await f.send("/moderation", "moderator"), []);
+  await f.send(path + "/feedback", null, { reason: "privacy" });
+  assert.equal((await f.send("/moderation", "moderator")).length, 1);
+  await f.send(path + "/remove", "bob", {}, 403);
+  await f.send(path + "/remove", "moderator", {});
+  assert.deepEqual(await f.send("/reports"), []);
+  assert.doesNotMatch(f.stored(), /disclosure|Demo|private/);
+});
+
+test("proof expiry and revocation immediately hide published copies, with bounded audit retention", async () => {
+  for (const revoke of [true, false]) {
+    const f = fixture();
+    const id = await f.publish();
+    if (revoke)
+      f.env.PUBLICATION_TRUST = JSON.stringify({ ...JSON.parse(f.env.PUBLICATION_TRUST), proofs: [] });
+    else f.advance(30 * day);
+    await f.send("/reports/" + id, null, undefined, 404);
+    assert.deepEqual(await f.send("/reports"), []);
+    assert.doesNotMatch(f.stored(), /disclosure|Demo/);
+    await f.send("/submissions", "alice", submission, 403);
+    assert.ok((await f.history()).some((e) => e.action === "proof-ended"));
+    f.advance(90 * day);
+    f.sweep();
+    assert.equal(f.stored(), "[]");
+  }
+});
+
+test("pending rejection, cancellation and timeout preserve the prior approved version", async () => {
+  const f = fixture();
+  const first = await f.publish();
+  for (const action of ["reject", "withdraw", "timeout"]) {
+    const { id } = await f.send("/submissions", "alice", { ...submission, replaces: first });
+    if (action === "timeout") {
+      f.advance(7 * day);
+      f.sweep();
+    } else await f.send("/reports/" + id + "/" + action, action === "reject" ? "moderator" : "alice", {});
+    await f.send("/reports/" + id + "/approve", "moderator", {}, 404);
+    assert.equal((await f.send("/reports"))[0].id, first);
+  }
+});
+
+test("an audit write failure rolls back the content change", async () => {
+  const f = fixture();
+  const put = f.storage.kv.put;
+  f.storage.kv.put = (key, value) => {
+    if (key.startsWith("event:")) throw Error("unavailable");
+    put(key, value);
+  };
+  await f.send("/submissions", "alice", submission, 503);
+  assert.equal(f.stored(), "[]");
+});
+
+test("two simultaneous owner updates cannot create two pending heads", async () => {
+  const f = fixture();
+  const id = await f.publish();
+  const input = { ...submission, replaces: id };
+  const outcomes = await Promise.all(
+    [0, 1].map(async () => {
+      const reply = await f.send("/submissions", "alice", input, [200, 409]);
+      return reply.state ?? reply.error;
+    }),
+  );
+  assert.deepEqual(outcomes.sort(), ["pending", "unavailable"]);
+  assert.equal((await f.history()).filter((e) => e.action === "consented-submission").length, 2);
+});
+
+test("approval for one build never grants another build, and removal is scoped to the release", async () => {
+  const f = fixture();
+  const trust = JSON.parse(f.env.PUBLICATION_TRUST);
+  const second = { ...proof, id: "proof-b", version: "2.0", build: "201" };
+  trust.proofs.push(second);
+  f.env.PUBLICATION_TRUST = JSON.stringify(trust);
+  const first = await f.publish();
+  const secondInput = { ...submission, proof: second.id, disclosure: projectV2(original, second) };
+  const { id } = await f.send("/submissions", "alice", secondInput);
+  await f.send("/reports/" + id + "/approve", "moderator", {});
+  assert.equal((await f.send("/reports")).length, 2);
+  await f.send("/reports/" + first + "/withdraw", "alice", {});
+  const listed = await f.send("/reports");
+  assert.deepEqual(
+    listed.map((r) => r.id),
+    [id],
+  );
+  assert.equal(listed[0].proof.version, "2.0");
+});
+
+test("an invalid trust snapshot blocks access but retention still runs on schedule", async () => {
+  const f = fixture();
+  await f.publish();
+  f.env.PUBLICATION_MODE = "disabled";
+  delete f.env.PUBLICATION_TRUST;
+  await f.send("/reports", null, undefined, 503);
+  f.sweep();
+  assert.match(f.stored(), /disclosure/);
+  f.advance(30 * day);
+  f.sweep();
+  assert.doesNotMatch(f.stored(), /disclosure/);
+  f.advance(90 * day);
+  f.sweep();
+  assert.equal(f.stored(), "[]");
+});
+
+test("replacing proof metadata under an existing ID cannot transfer old reports to the new proof", async () => {
+  const f = fixture();
+  const id = await f.publish();
+  const trust = JSON.parse(f.env.PUBLICATION_TRUST);
+  trust.proofs[0].artifactSha256 = "b".repeat(64);
+  f.env.PUBLICATION_TRUST = JSON.stringify(trust);
+  await f.send("/reports/" + id, null, undefined, 404);
+  assert.deepEqual(await f.send("/reports"), []);
+});

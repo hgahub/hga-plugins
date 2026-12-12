@@ -1,0 +1,13 @@
+{
+  "name": "hga-disclosure-registry-prototype",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-05-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "vars": { "PUBLICATION_MODE": "disabled" },
+  "durable_objects": {
+    "bindings": [{ "name": "REGISTRY", "class_name": "Registry" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Registry"] }],
+  "triggers": { "crons": ["17 2 * * *"] }
+}
