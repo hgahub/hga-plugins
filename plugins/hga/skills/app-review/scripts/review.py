@@ -4,7 +4,7 @@
     python3 review.py tools    [--json]
     python3 review.py commands <repo> [--json]
     python3 review.py run      <repo> [--timeout S] [--other] [--receipt FILE] [--kind test|build|bench] -- <command…>
-    python3 review.py scan     <repo> -o <scan.json> [--language en] [--no-tools] [--strict]
+    python3 review.py scan     <repo> -o <scan.json> [--language en] [--profile PROFILE] [--no-tools] [--strict]
     python3 review.py assemble <scan.json> [--agent <agent.json>] [--language en] -o <report.json>
     python3 review.py publish  <report.json> --repo <repo> [--no-previous] [--strict --scan FILE [--receipt FILE]…]
     python3 review.py repeat   <report.json> <report.json> [<report.json>…] [--json]
@@ -409,21 +409,46 @@ def check_lockfile(ctx: dict, c: dict) -> dict:
                   [ev_file(m) for m in relevant[:5]])
 
 
+# Keep the report's redaction patterns conservative. Only the scan classifies context.
+UUID_ASSIGNMENT = re.compile(r"\s*token\s*=\s*uuid\.uuid4\(\)(?:\.hex)?\s*")
+TEST_PASSWORD = re.compile(r"""["']\s*password\s*[:=]""", re.I)
+
+
+def quoted_test_inputs(line: str) -> bool:
+    # A direct assignment, a different key or a second unquoted match still triggers the check.
+    for label, rx in engine.SECRET_PATTERNS:
+        if label == "password":
+            return all(m.start() > 0 and TEST_PASSWORD.match(line, m.start() - 1) for m in rx.finditer(line))
+    return False
+
+
 def check_credentials(ctx: dict, c: dict) -> dict:
-    hits, labels = [], set()
+    hits, samples, generated = [], [], []
+    labels = set()
     for rel, text in ctx["texts"]:
+        test = TEST_FILE.fullmatch(base(rel)) and rel.endswith(".py")
         for n, line in enumerate(text.splitlines(), 1):
-            for label, rx in engine.SECRET_PATTERNS:
-                if rx.search(line):
-                    hits.append(ev_file(rel, n, line[:160]))
-                    labels.add(label)
-                    break
+            labels_here = {label for label, rx in engine.SECRET_PATTERNS if rx.search(line)}
+            if not labels_here:
+                continue
+            if rel.endswith(".py") and UUID_ASSIGNMENT.fullmatch(line):
+                generated.append(ev_file(rel, n, "Runtime UUID generation, no embedded literal."))
+            elif test and labels_here == {"password"} and quoted_test_inputs(line):
+                samples.append(ev_file(rel, n, "Quoted password example in test code (masked). Verify its origin."))
+            else:
+                labels.update(labels_here)
+                hits.append(ev_file(rel, n, "Credential pattern (value masked)."))
+    evidence = hits + samples + generated
+    context = f" {len(samples)} possible test example(s) need review. {len(generated)} generated UUID(s) excluded."
     if hits:
-        nfiles = len({h["path"] for h in hits})
-        return record(c, "failed", f"{len(hits)} credential-shaped string(s) in {nfiles} file(s) "
-                      f"({', '.join(sorted(labels))}); the values are masked.", hits)
-    return record(c, "ok", f"{len(ctx['texts'])} tracked text file(s) checked; no credential-shaped string.",
-                  [ev_listing(f"{len(ctx['texts'])} text files scanned for credential patterns")])
+        return record(c, "failed", f"{len(hits)} credential-shaped line(s) ({', '.join(sorted(labels))})."
+                      + (context if samples or generated else ""), evidence)
+    if samples:
+        return record(c, "not_assessed", context.strip(), evidence, confidence="low",
+                      reason="A quoted test example may contain a real password. Confirm before treating it as synthetic.")
+    return record(c, "ok", f"{len(ctx['texts'])} tracked text file(s) checked; no embedded credential detected."
+                  + (context if generated else ""),
+                  generated or [ev_listing(f"{len(ctx['texts'])} text files scanned for credential patterns")])
 
 
 AGENT_PHRASES = [
@@ -1027,7 +1052,45 @@ TOOL_CHECKS = {
 }
 
 
-def scan(repo: Path, language: str, use_tools: bool = True, strict: bool = False) -> dict:
+# Policies change only specific negative presence checks. Keep the original observation
+# and evidence, distinguish an unknown from an explicit exclusion, and never award a pass.
+PROFILE_REASONS = {
+    "generic": {},
+    "cli": {
+        "architecture.dependency_manifest": "Check whether this command uses only the standard library.",
+        "performance.benchmarks_exist": "Confirm whether this command has a latency or throughput target.",
+    },
+    "library": {
+        "reliability.runtime_pinned": "Check the supported consumer versions and compatibility matrix.",
+    },
+    "web-service": {
+        "performance.benchmarks_exist": "Check service latency and throughput under load.",
+    },
+    "mobile": {
+        "reliability.runtime_pinned": "Verify the platform SDK range in the native build configuration.",
+        "performance.benchmarks_exist": "Check device startup and frame timing in platform tooling.",
+    },
+}
+
+
+def apply_profile(row: dict, profile: str, files: set) -> None:
+    if profile == "generic" or row["status"] != "failed":
+        return
+    cid = row["check_id"]
+    if cid == "support.agent_instructions" and not files.intersection(AGENT_FILES):
+        row.update(status="not_assessed", applicable=False,
+                   reason=f"{profile}: coding-agent setup is outside the application profile.")
+    elif cid in PROFILE_REASONS[profile]:
+        note = f"{profile}: {PROFILE_REASONS[profile][cid]}"
+        if profile == "web-service":
+            row["summary"] += " " + note
+        else:
+            row.update(status="not_assessed", reason=note, confidence="medium")
+
+
+def scan(repo: Path, language: str, use_tools: bool = True, strict: bool = False, profile: str = "generic") -> dict:
+    if profile not in PROFILE_REASONS:
+        raise UsageError("unknown application profile")
     before = snapshot(repo) if strict else None
     cat = load_catalog()
     files = tracked(repo)
@@ -1038,6 +1101,8 @@ def scan(repo: Path, language: str, use_tools: bool = True, strict: bool = False
     tools = detect_tools(cat) if use_tools else {n: {"installed": False, **{k: s[k] for k in ("purpose", "install", "network")}}
                                                 for n, s in cat["analyzers"].items()}
     done = {c["check_id"]: SCRIPT_CHECKS[c["check_id"]](ctx, c) for c in cat["checks"] if c["decided_by"] == "script"}
+    for row in done.values():
+        apply_profile(row, profile, ctx["tracked_set"])
     tool_checks = [c for c in cat["checks"] if c["decided_by"] == "tool"]
     with tempfile.TemporaryDirectory() as tmp:
         if any(t["installed"] for t in tools.values()):
@@ -1060,6 +1125,8 @@ def scan(repo: Path, language: str, use_tools: bool = True, strict: bool = False
         "tracked_files": len(files),
         "checks": mask_all(checks),
     }
+    if profile != "generic":
+        result["header"]["profile"] = profile
     if strict:
         # A file-presence check can refer to an empty file or binary. Use listing evidence
         # for those paths instead of inventing a first line.
@@ -1329,7 +1396,7 @@ def publish(report_path: str, repo: Path, use_previous: bool = True, *, report: 
               "levels": engine.levels(report), "coverage": engine.coverage(report), "previous": None}
     if prev:
         cmp = engine.compare(prev[1], report)
-        result["previous"] = {"file": prev[0].relative_to(repo).as_posix(),
+        result["previous"] = {"file": prev[0].relative_to(repo).as_posix(), "profiles": cmp["profiles"],
                               **{k: len(cmp[k]) for k in ("new", "fixed", "unchanged", "other_changes")},
                               **{f"{k}_ids": [it["check_id"] for it in cmp[k]] for k in ("new", "fixed", "other_changes")}}
     return result
@@ -1339,6 +1406,9 @@ def repeat(reports: list[dict]) -> dict:
     cat = {c["check_id"]: c for c in load_catalog()["checks"]}
     commits = {r["commit"] for r in reports}
     deterministic, judged = [], []
+    profiles = [r.get("profile", "generic") for r in reports]
+    if len(set(profiles)) > 1:
+        deterministic.append({"check_id": "profile", "statuses": profiles})
     ids = sorted({c["check_id"] for r in reports for c in r["checks"]})
     for cid in ids:
         recs = [next((c for c in r["checks"] if c["check_id"] == cid), None) for r in reports]
@@ -1470,6 +1540,7 @@ def strict_errors(repo: Path, report: dict, scan_data: dict, receipts: list) -> 
     if (fingerprint != header.get("checkout_sha256") or fingerprint != report.get("checkout_sha256")
             or report["commit"] != git(repo, "rev-parse", "HEAD").strip()
             or report["repository"] != mask(repo_name(repo))
+            or report.get("profile") != header.get("profile")
             or any(report[k] != header.get(k) for k in ("commit", "repository", "date", "skill_version"))):
         return ["checkout or scan mismatch: repeat the strict scan and approved commands"]
     catalog = {c["check_id"]: c for c in load_catalog()["checks"]}
@@ -1544,6 +1615,7 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("repo")
     p.add_argument("-o", "--output", required=True)
     p.add_argument("--language", default="en")
+    p.add_argument("--profile", choices=tuple(PROFILE_REASONS), default="generic", help="application review context")
     p.add_argument("--no-tools", action="store_true", help="do not look for analyzers (tests)")
     p = sub.add_parser("assemble")
     p.add_argument("scan")
@@ -1615,7 +1687,7 @@ def main(argv: Optional[list] = None) -> int:
             return 0
         if a.cmd == "scan":
             repo = repo_root(a.repo)
-            data = scan(repo, a.language, not a.no_tools, strict=a.strict)
+            data = scan(repo, a.language, not a.no_tools, strict=a.strict, profile=a.profile)
             out = Path(a.output).resolve()
             if out == repo or repo in out.parents:
                 raise UsageError("write the scan outside the repository (the review changes nothing in it but "
@@ -1625,6 +1697,7 @@ def main(argv: Optional[list] = None) -> int:
             counts = {}
             for r in data["checks"]:
                 counts[r["status"]] = counts.get(r["status"], 0) + 1
+            print(f"Profile: {a.profile}")
             print(f"wrote {a.output}: {len(data['checks'])} scanned check(s) "
                   + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
             for n, t in data["tools"].items():
@@ -1672,6 +1745,9 @@ def main(argv: Optional[list] = None) -> int:
                 print(f"  {dim}: {lv} · {engine.fraction(res['coverage'][dim])}")
             if res["previous"]:
                 pv = res["previous"]
+                before, after = pv["profiles"]
+                if before != after:
+                    print(f"Profile: {before} -> {after}. Status changes are shown separately.")
                 print(f"compared with {pv['file']}: new {pv['new']}, fixed {pv['fixed']}, unchanged {pv['unchanged']}, "
                       f"other changes {pv['other_changes']}")
                 for k in ("new", "fixed", "other_changes"):

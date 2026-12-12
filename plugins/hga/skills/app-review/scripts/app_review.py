@@ -358,6 +358,7 @@ def compare(previous: dict, current: dict) -> dict:
     result: dict[str, Any] = {
         "schema": 1,
         "repository": current["repository"],
+        "profiles": [r.get("profile", "generic") for r in (previous, current)],
         "previous": {"commit": previous["commit"], "date": previous["date"]},
         "current": {"commit": current["commit"], "date": current["date"]},
         "new": [], "fixed": [], "unchanged": [], "other_changes": [],
@@ -373,7 +374,9 @@ def compare(previous: dict, current: dict) -> dict:
             continue
         entry = dict(_brief(b), before=display_status(a), after=display_status(b))
         del entry["status"]
-        if a["status"] == "failed" and b["status"] == "failed":
+        if result["profiles"][0] != result["profiles"][1] and display_status(a) != display_status(b):
+            result["other_changes"].append(entry)
+        elif a["status"] == "failed" and b["status"] == "failed":
             result["unchanged"].append(entry)
         elif b["status"] == "failed":
             result["new"].append(entry)
@@ -391,6 +394,7 @@ def compare(previous: dict, current: dict) -> dict:
 
 TEXT = {
     "en": {
+        "profile": "Application profile", "profile_change": "Different profiles. Status changes are shown separately.",
         "title": "App review", "repository": "Repository", "commit": "Commit", "date": "Date",
         "skill_version": "hga version", "schema": "Report format", "overview": "Dimensions",
         "findings": "Checks", "filter_dimension": "Dimension", "filter_status": "Status",
@@ -419,6 +423,7 @@ TEXT = {
         "confidences": {"high": "high", "medium": "medium", "low": "low"},
     },
     "hu": {
+        "profile": "Alkalmazásprofil", "profile_change": "Eltérő profilok. Az állapotváltozások külön szerepelnek.",
         "title": "Alkalmazás-review", "repository": "Repó", "commit": "Commit", "date": "Dátum",
         "skill_version": "hga-verzió", "schema": "Riportformátum", "overview": "Dimenziók",
         "findings": "Ellenőrzések", "filter_dimension": "Dimenzió", "filter_status": "Állapot",
@@ -534,6 +539,9 @@ def _select(sel_id: str, label: str, values: tuple, names: dict, t: dict) -> str
 def render_comparison(cmp: dict, t: dict) -> str:
     parts = [f'<section class="comparison"><h2>{esc(t["comparison"])}</h2>',
              f'<p class="muted">{esc(t["since"].format(commit=cmp["previous"]["commit"][:12], date=cmp["previous"]["date"]))}</p>']
+    before, after = cmp["profiles"]
+    if before != after:
+        parts.append(f'<p>{esc(before)} → {esc(after)} · {esc(t["profile_change"])}</p>')
     for key in ("new", "fixed", "unchanged", "other_changes", "only_in_current", "only_in_previous"):
         items = cmp[key]
         parts.append(f'<h3 class="cmp-{key}">{esc(t[key])} ({len(items)})</h3>')
@@ -578,6 +586,7 @@ def render(report: dict, previous: Optional[dict] = None) -> str:
     findings = [render_finding(report, rec, n, t) for n, rec in enumerate(sorted(report["checks"], key=_sort_key))]
     head = (
         f'<dl class="header"><dt>{esc(t["repository"])}</dt><dd>{esc(report["repository"])}</dd>'
+        f'<dt>{esc(t["profile"])}</dt><dd>{esc(report.get("profile", "generic"))}</dd>'
         f'<dt>{esc(t["commit"])}</dt><dd><code>{esc(report["commit"])}</code></dd>'
         f'<dt>{esc(t["date"])}</dt><dd>{esc(report["date"])}</dd>'
         f'<dt>{esc(t["skill_version"])}</dt><dd>{esc(report["skill_version"])}</dd>'
@@ -630,6 +639,9 @@ def _print_levels_text(lv: dict, counts: dict, t: dict) -> None:
 
 
 def _print_compare_text(cmp: dict) -> None:
+    before, after = cmp["profiles"]
+    if before != after:
+        print(f"Profile: {before} -> {after}. Status changes are shown separately.")
     print(f"{cmp['repository']}: {cmp['previous']['commit'][:12]} ({cmp['previous']['date']})"
           f" -> {cmp['current']['commit'][:12]} ({cmp['current']['date']})")
     for key in ("new", "fixed", "unchanged", "other_changes", "only_in_current", "only_in_previous"):
@@ -684,9 +696,11 @@ def main(argv: Optional[list[str]] = None) -> int:
         if a.cmd == "levels":
             report = load_report(a.report)
             lv = levels(report)
+            profile = report.get("profile", "generic")
             if a.json:
-                print(json.dumps({"schema": 1, "levels": lv, "coverage": coverage(report)}, indent=2))
+                print(json.dumps({"schema": 1, "profile": profile, "levels": lv, "coverage": coverage(report)}, indent=2))
             else:
+                print(f"Profile: {profile}")
                 _print_levels_text(lv, coverage(report), ui_text(report["language"]))
             return 0
         if a.cmd == "compare":

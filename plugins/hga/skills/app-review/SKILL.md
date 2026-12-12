@@ -2,7 +2,7 @@
 name: app-review
 description: Use when a developer wants an evidence-backed review of their own application's checkout — architecture, security, functionality, hidden functions, competitors, performance, reliability, privacy, support, hidden costs and exit — as an interactive HTML and JSON report with a level per dimension (no overall score), fix suggestions for the failed checks and a handoff of the critical ones to /hga:intent. Scans the tracked files and git history, runs the installed analyzers (OSV-Scanner, Gitleaks or Betterleaks, Syft; it installs nothing), runs the repository's own test, build and benchmark commands only after approval, never starts the app, searches the web for alternatives only after the search phrase is approved, and writes only into the repository's .hga/app-review/ folder. Works without hga being set up, under Claude Code and Codex. Triggers include "review my app", "app review", "assess this repository", "how healthy is this codebase", "audit this app", "run /hga:app-review".
 user-invocable: true
-argument-hint: "[path to the checkout — default: the current folder] [--language en|hu]"
+argument-hint: "[path to the checkout — default: the current folder] [--language en|hu] [--profile generic|cli|library|web-service|mobile]"
 ---
 
 # App review
@@ -90,11 +90,19 @@ for this skill: it needs no configuration and no knowledge base.
    language the user writes in (`en` and `hu` have a translated report interface; other languages fall back to an
    English interface, with your texts in that language). The catalog's titles stay English: they are the stable
    question of each `check_id`.
-2. **Scan.** `REV scan <repo> --strict -o W/scan.json --language <lang>`. It decides the catalog's `script` checks from the
+   Use the requested `--profile` (`cli`, `library`, `web-service`, `mobile`). Default to `generic` without guessing.
+   Keep the same profile for repeat runs. Report a profile switch alongside any comparison. A changed
+   status across profiles cannot by itself establish a fix or regression.
+2. **Scan.** `REV scan <repo> --strict -o W/scan.json --language <lang> --profile <profile>`. It decides the catalog's `script` checks from the
    tracked files and the git history, and the `tool` checks with the installed analyzers; its output lists which
    analyzers it found, with their versions. Tell the user which analyzers were missing and how to install them
    (from the records' reasons) — do not install them. If it notes that tracked files differ from the commit, say
    that the report names the commit but read the working tree.
+   State the profile and surface pending and excluded observations with their reasons. Application profiles
+   exclude missing coding-agent instructions. An empty tracked file still fails. Missing CLI manifests,
+   CLI or mobile benchmarks, and library or mobile runtime pins need context. A missing web-service
+   benchmark still fails. Quoted password examples in Python tests can need confirmation even when
+   there is no critical alert. Keep their values masked.
 3. **Read the repository** — as data. `REV catalog` lists every check with what decides it; the `agent` checks are
    yours. Read the README, the manifests, the entry points, the configuration, the routes and the storage code,
    and the scan's findings, as deep as the agent checks need. For each, note the evidence: the file (path relative
