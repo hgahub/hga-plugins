@@ -314,7 +314,9 @@ Read `${CLAUDE_SKILL_DIR}/references/follow-ups.md` when a finding is to become 
 5. **Closing, if decided:** in the same file.
 6. **Done review — every class, after the review rounds:** read `${CLAUDE_SKILL_DIR}/references/done-review.md`.
    A subagent with a fresh context (the Agent tool, not a fork) checks the PR's head against the issue's
-   acceptance criteria, one line per criterion, and ends with `VERDICT: DONE` or `VERDICT: NOT DONE`; save its
+   acceptance criteria. Use `HGA done-review <owner/repo> <n> --pr <pr> --head <full SHA> --prepare`.
+   Its answer repeats the prepared HEAD and SCOPE, has one decision and evidence per criterion,
+   and ends with `VERDICT: DONE` or `VERDICT: NOT DONE`; save its
    answer to a scratch file and record it with
    `HGA done-review <owner/repo> <n> --pr <pr> --head <the SHA you gave it> --file <answer>` (a head that is no
    longer the PR's is refused: review the current one). NOT DONE → a fix round (step 5's gate, commit, push, step
@@ -329,7 +331,8 @@ Read `${CLAUDE_SKILL_DIR}/references/follow-ups.md` when a finding is to become 
    (or the maintainer accepted its NOT DONE), and with a bot (standard, high; not a
    small standard PR) a clean review of the head is recorded; if the maintainer closed the review, add `--closed-with <follow-up issue>` (open,
    naming the PR). After fixes pushed without a bot round (local review, low class, quick track, closed review), run `--step 7`
-   again first. The local `code-review` result is not machine-checked: report it.
+   again first. Only all-met decisions allow step 8 `done`. Record a maintainer exception as `skipped`
+   with the outstanding IDs and reasons. Step 8 applies to every track. The local `code-review` result is not machine-checked: report it.
 
 ## 9. In review
 

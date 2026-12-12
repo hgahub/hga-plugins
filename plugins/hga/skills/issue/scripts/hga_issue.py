@@ -149,15 +149,18 @@ Subcommands (GitHub calls go through the `gh` CLI; standard library only):
       high class a clean review of the head is recorded (review-wait) — or, with --closed-with, the follow-up issue of the maintainer's
       closing is open and names the PR. 9: the status step 9 sets reads back, and the issue is open. Exit 0 every fact passed,
       1 a fact failed (a failed read too), 64 a usage error.
+  done-review <owner/repo> <n> --pr <n> --head <sha> --prepare
+      Print the HEAD and SCOPE lines and current criteria to give the reviewer. No round recorded.
   done-review <owner/repo> <n> --pr <n> --head <sha> --file <answer> [--accepted-by-maintainer]
       Records the fresh-context done review of step 8 (references/done-review.md) in the evidence record:
       `done_review` = {verdict, head (the reviewed commit, --head, which must be the open PR's current head —
       else nothing is recorded, exit 5), pr, unchecked (the criteria whose status field says "not checked", as
       C<i>), rounds (one per review in this run and PR; the maintainer's acceptance of a recorded verdict is no
       new round), accepted_by_maintainer, accepted_head (the PR head the maintainer accepted; it may be newer
-      than the reviewed one), run, at}. The verdict is the answer's
-      last non-empty line, markdown and spaces aside: exactly `VERDICT: DONE` or `VERDICT: NOT DONE`, case aside;
-      anything else counts as NOT DONE. metrics-record copies `rounds` into the record's `done_review_rounds`.
+      than the reviewed one), criteria, decisions, deferred, run, at}. Copy both prepared header lines, then
+      C1 · met | gap | not checked | deferred · <evidence> per issue criterion, then VERDICT: DONE only
+      if all are met, otherwise VERDICT: NOT DONE. Step 8 rechecks the live issue and all decisions.
+      metrics-record copies rounds into done_review_rounds.
       Exit 0 DONE (or a NOT DONE the maintainer accepted), 1 NOT DONE, 4 the PR is unreadable or not open,
       5 --head is not the PR's head, 64 a usage error.
   deps <owner/repo> <n>
@@ -187,6 +190,7 @@ from __future__ import annotations
 import argparse
 import copy
 import csv
+import hashlib
 import json
 import math
 import os
@@ -2974,6 +2978,8 @@ def closed_review_fact(repo: str, pr: int, follow_up: int) -> dict:
 
 def review_facts(repo: str, num: int, pr: int, data: dict, view: dict, closed_with: int | None = None) -> list[dict]:
     head = view.get("headRefOid") or ""
+    if view.get("state") != "OPEN" or not re.fullmatch(r"[0-9a-f]{40}", head):
+        return [fact("pr_open", False, "step 8 needs an open PR with a current head")]
     s7 = data["steps"].get("7") or {}
     known = [(label, h) for label, h in (("the step-7 record", s7.get("head") if s7.get("ok") else None),
                                          ("the latest review", (data["reviews"][-1:] or [{}])[0].get("head"))) if h]
@@ -2985,7 +2991,7 @@ def review_facts(repo: str, num: int, pr: int, data: dict, view: dict, closed_wi
                          + ", ".join(f"{label} ({h[:7]})" for label, h in known) + ": run evidence --step 7 again")
     else:
         unchanged = fact("head_unchanged", False, "no passing step-7 record and no review entry: run evidence --step 7")
-    facts = [unchanged, *ci_facts(repo, head), done_review_fact(data, pr, head)]
+    facts = [unchanged, *ci_facts(repo, head), done_review_fact(data, pr, head, issue_criteria(repo, num))]
     provider = (cfg()["review"].get("provider") or "local").lower()
     if provider == "local":
         facts.append(fact("bot_review_clean", True, "review.provider local: no bot (the code-review result stays reported)"))
@@ -3010,58 +3016,157 @@ def review_facts(repo: str, num: int, pr: int, data: dict, view: dict, closed_wi
     return facts
 
 
-def done_review_fact(data: dict, pr: int, head: str) -> dict:
-    """Step 8: the fresh-context done review (#141) of this PR judged this head DONE, or the maintainer accepted its
-    NOT DONE for this head. A verdict is about a commit, so it holds for that head whichever run or session recorded
-    it; the run only scopes the round count."""
+def acceptance_criteria(body: str) -> dict[str, str]:
+    """The issue, never the answer, defines the complete ordered set of checks."""
+    criteria = {}
+    active = found = False
+    style = fence = None
+    level = 0
+    for line in body.splitlines():
+        if fence:
+            if line.strip().startswith(fence) and not line.strip().strip(fence[0]):
+                fence = None
+            continue
+        marker = re.match(r" {0,3}(`{3,}|~{3,})", line)
+        if marker:
+            if active:
+                raise ValueError("use a flat list of criteria without fenced blocks")
+            fence = marker[1]
+            continue
+        heading = re.match(r"^(#{1,6})\s+(.+)", line)
+        if heading:
+            if active and len(heading[1]) > level:
+                raise ValueError("nested sections under Acceptance criteria are ambiguous")
+            active = heading[2].strip().rstrip(":").lower() == "acceptance criteria"
+            if active and found:
+                raise ValueError("multiple Acceptance criteria sections")
+            level = len(heading[1])
+            found |= active
+        elif active and line.strip():
+            item = re.fullmatch(r"(?:(\d+)[.)]|[-*+])\s+(.+)", line)
+            if item:
+                index = len(criteria) + 1
+                numbered = item[1] is not None
+                if (style is not None and style != numbered) or (numbered and item[1] != str(index)):
+                    raise ValueError("use consecutive acceptance criteria starting at 1 or a bullet list")
+                style = numbered
+                value = re.sub(r"^\[[ xX]\]\s*", "", item[2].strip())
+                if not value:
+                    raise ValueError(f"empty acceptance criterion C{index}")
+                criteria[f"C{index}"] = value
+            elif criteria and line[0].isspace():
+                if re.match(r"\s+(?:\d+[.)]|[-*+])\s+", line):
+                    raise ValueError("nested acceptance criteria must be flattened before review")
+                criteria[f"C{len(criteria)}"] += " " + line.strip()
+            else:
+                raise ValueError("expected a list under Acceptance criteria")
+    if not criteria:
+        raise ValueError("no Acceptance criteria: supply the issue's numbered list before review")
+    return criteria
+
+
+def issue_criteria(repo: str, num: int) -> dict[str, str]:
+    return acceptance_criteria(rest_issue_row(repo, num).get("body") or "")
+
+
+def decision_verdict(criteria: dict, decisions: dict) -> str | None:
+    """Reused when recording and at step 8. None means incomplete or invalid evidence."""
+    if not criteria or not isinstance(decisions, dict) or decisions.keys() != criteria.keys():
+        return None
+    for row in decisions.values():
+        if not isinstance(row, dict) or row.get("status") not in ("met", "gap", "not checked", "deferred"):
+            return None
+        evidence = row.get("evidence")
+        if not isinstance(evidence, str) or not evidence.strip() or evidence.strip().lower() in ("-", "—", "n/a"):
+            return None
+    return "DONE" if all(row["status"] == "met" for row in decisions.values()) else "NOT DONE"
+
+
+def review_header(issue: str, pr: int, head: str, criteria: dict) -> str:
+    """Bind the reviewer input before dispatch, including same-count issue edits."""
+    scope = json.dumps([issue.lower(), pr, head.lower(), criteria], sort_keys=True).encode()
+    return f"HEAD: {head.lower()}\nSCOPE: {hashlib.sha256(scope).hexdigest()}"
+
+
+def parse_done_review(text: str, criteria: dict, header: str) -> dict:
+    """One head, one decision per criterion, one consistent closing verdict."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if len(lines) >= 2 and lines[0] in ("```", "```text") and lines[-1] == "```":
+        lines = lines[1:-1]
+    decisions = {}
+    errors = []
+    received = "\n".join(lines[:2])
+    if received != header:
+        errors.append("missing or stale HEAD/SCOPE: prepare the review again")
+    lines = lines[2:]
+    while lines and (lines[-1] == "---" or re.fullmatch(r"agentId: \S+ \(for resuming\)|<usage>.*</usage>", lines[-1])):
+        lines.pop()
+    verdict = re.fullmatch(r"VERDICT:\s*(DONE|NOT DONE)\.?", lines[-1].strip("*`"), re.I) if lines else None
+    if verdict:
+        lines.pop()
+    for line in lines:
+        match = re.fullmatch(r"(C[1-9]\d*)\s*·\s*(met|gap|not checked|deferred)\s*·\s*(.+)", line)
+        if not match:
+            errors.append("unexpected line: use C1 · status · evidence")
+            continue
+        cid, status, evidence = match.groups()
+        if cid not in criteria or cid in decisions:
+            errors.append(f"unexpected or duplicate {cid}")
+            continue
+        decisions[cid] = {"status": status, "evidence": evidence}
+    missing = [cid for cid in criteria if cid not in decisions]
+    if missing:
+        errors.append("missing " + ", ".join(missing))
+    derived = decision_verdict(criteria, decisions)
+    if not derived or not verdict or verdict[1].upper() != derived:
+        errors.append("missing evidence or inconsistent verdict")
+    return {"criteria": criteria, "decisions": decisions, "header": received if received == header else None,
+            "well_formed": not errors,
+            "verdict": "NOT DONE" if errors else derived,
+            "unchecked": [cid for cid, row in decisions.items() if row["status"] == "not checked"],
+            "deferred": [cid for cid, row in decisions.items() if row["status"] == "deferred"],
+            "errors": errors}
+
+
+def valid_review(dr: dict, criteria: dict, issue: str) -> bool:
+    return (dr.get("well_formed") is True and dr.get("criteria") == criteria
+            and isinstance(dr.get("head"), str) and dr.get("pr") is not None
+            and dr.get("header") == review_header(issue, dr["pr"], dr["head"], criteria)
+            and dr.get("verdict") in ("DONE", "NOT DONE")
+            and decision_verdict(criteria, dr.get("decisions")) == dr["verdict"]
+            and not dr.get("errors")
+            and dr.get("unchecked") == [k for k, v in dr["decisions"].items() if v["status"] == "not checked"]
+            and dr.get("deferred") == [k for k, v in dr["decisions"].items() if v["status"] == "deferred"])
+
+
+def outstanding(dr: dict) -> str:
+    return "".join(f" · {cid}: {row['status']}" for cid, row in dr["decisions"].items() if row["status"] != "met")
+
+
+def done_review_fact(data: dict, pr: int, head: str, criteria: dict) -> dict:
     dr = data.get("done_review")
     if not isinstance(dr, dict) or not dr.get("head"):
         return fact("done_review", False, "no done review recorded: run HGA done-review")
     if dr.get("pr") != pr:
         return fact("done_review", False, f"the done review is for PR #{dr.get('pr')}, not #{pr}")
-    reviewed, verdict = dr["head"], dr.get("verdict")
-    if dr.get("accepted_by_maintainer"):
-        accepted = dr.get("accepted_head") or reviewed
-        if accepted != head:
-            return fact("done_review", False, f"the maintainer's acceptance is for {accepted[:7]}, the head is "
-                                              f"{head[:7]}: a new done review, or their acceptance of this head")
+    if not data.get("issue") or not valid_review(dr, criteria, data["issue"]):
+        return fact("done_review", False, "invalid or changed criteria: review the current issue again")
+    reviewed = dr["head"]
+    if dr.get("accepted_by_maintainer") is True:
+        if dr["verdict"] != "NOT DONE":
+            return fact("done_review", False, "only NOT DONE may carry a maintainer exception")
+        if dr.get("accepted_head") != head:
+            return fact("done_review", False, "maintainer acceptance is for a different head")
         seen = "" if reviewed == head else f" (reviewed on {reviewed[:7]})"
-        return fact("done_review", True, f"{verdict} on {head[:7]}{seen}, accepted by the maintainer")
+        return dict(fact("done_review", True, f"NOT DONE on {head[:7]}{seen}, accepted by the maintainer"
+                         + outstanding(dr)), completion="exception")
     if reviewed != head:
         return fact("done_review", False, f"the done review is for {reviewed[:7]}, the head is {head[:7]}: "
                                           "review the new head again")
-    if verdict == "DONE":
-        return fact("done_review", True, f"DONE on {head[:7]}")
-    return fact("done_review", False, f"{verdict} on {head[:7]}: a fix round, then the done review again "
-                                      "(or the maintainer accepts it: --accepted-by-maintainer)")
-
-
-# The answer's last line that starts with "verdict" is the verdict: exactly one of these, markdown, spaces and a
-# closing period aside, or NOT DONE. Text a tool adds after it does not hide it; an earlier verdict line never counts.
-VERDICT_RE = re.compile(r"verdict\s*:\s*(done|not done)\s*\.?", re.I)
-# A criterion line whose status field (the one after C<i>) says "not checked"; a table row (`| C2 | not checked |`)
-# too. "not checked" in a met or gap line's evidence does not count.
-UNCHECKED_RE = re.compile(r"^[\s>*_`#|-]*(?:\d+[.)]\s*)?C(\d+)\b[\s*_`]*[·|:\-–—]+[\s*_`]*not\s+checked\b", re.I | re.M)
-
-
-# "Could not check: C2, C5" — only the list right after the colon, not criteria an explanation mentions
-COULD_NOT_RE = re.compile(r"^[\s>*_`#-]*could\s+not\s+check\b[^:\n]*:[\s*_`]*(C\d+(?:\s*(?:,|and)\s*C\d+)*)",
-                          re.I | re.M)
-
-
-def parse_done_review(text: str) -> tuple[str, bool, list[str]]:
-    """(verdict, well-formed, unchecked criteria) from the reviewer's answer."""
-    # a code fence or a markup-only line is no line of the answer: a fenced reply keeps its verdict. A struck-out
-    # line (~~…~~) keeps its tildes, so it is no verdict line.
-    lines = [t for t in (re.sub(r"\s+", " ", re.sub(r"[*_`#>]", "", ln)).strip() for ln in text.splitlines()) if t]
-    last = next((ln for ln in reversed(lines) if re.match(r"verdict\b", ln, re.I)), "")
-    m = VERDICT_RE.fullmatch(last)
-    verdict = m.group(1).upper() if m else "NOT DONE"
-    found = set(UNCHECKED_RE.findall(text))
-    for line in COULD_NOT_RE.findall(text):  # the summary line names them too
-        found.update(re.findall(r"\bC(\d+)\b", line))
-    unchecked = sorted({f"C{n}" for n in found}, key=lambda c: int(c[1:]))
-    return verdict, m is not None, unchecked
+    if dr["verdict"] == "DONE":
+        return dict(fact("done_review", True, f"DONE on {head[:7]} · {len(criteria)} criteria met"),
+                    completion="verified")
+    return fact("done_review", False, f"NOT DONE on {head[:7]}" + outstanding(dr))
 
 
 def current_run(repo: str, num: int) -> int | None:
@@ -3092,10 +3197,8 @@ def cmd_done_review(a) -> int:
     if not re.fullmatch(r"[0-9a-f]{7,40}", a.head):
         print(f"done-review: --head must be the reviewed commit's SHA, got: {a.head}", file=sys.stderr)
         return EX_USAGE
-    try:
-        text = Path(a.file).read_text(encoding="utf-8-sig")
-    except OSError as e:
-        print(f"done-review: cannot read {a.file}: {e}", file=sys.stderr)
+    if a.prepare and a.accepted_by_maintainer:
+        print("done-review: --prepare cannot accept a review", file=sys.stderr)
         return EX_USAGE
     try:
         view = pr_view(a.repo, a.pr)
@@ -3103,7 +3206,7 @@ def cmd_done_review(a) -> int:
         print(f"done-review: cannot read PR #{a.pr}: {str(e) or type(e).__name__}", file=sys.stderr)
         return 4
     head = view.get("headRefOid") or ""
-    if view.get("state") != "OPEN" or not head:
+    if view.get("state") != "OPEN" or not re.fullmatch(r"[a-fA-F0-9]{40}", head):
         print(f"done-review: PR #{a.pr} is {view.get('state') or 'unreadable'}, not an open PR with a head",
               file=sys.stderr)
         return 4
@@ -3131,42 +3234,50 @@ def cmd_done_review(a) -> int:
         print(f"done-review: the reviewer saw {a.head[:7]}, the PR's head is {head[:7]}: nothing recorded — "
               "review the current head", file=sys.stderr)
         return 5
-    reviewed = head
-    verdict, well_formed, unchecked = parse_done_review(text)
-    if acceptance_only:  # the review's own run and rounds too: an acceptance moves no round into this run
-        verdict, well_formed, unchecked = prev.get("verdict") or verdict, True, list(prev.get("unchecked") or [])
-        rounds, run = prev.get("rounds") if isinstance(prev.get("rounds"), int) else 0, prev.get("run")
-    elif prev.get("pr") == a.pr and prev.get("head") == head:
-        # The same head again, in any run: a verdict is about a commit. Another verdict for a head already judged
-        # is refused — a second reviewer, or a new run, is no way past a NOT DONE. Only a malformed answer may be
-        # replaced, and never replaces a well-formed verdict (#148): recorded, it would let a DONE through next. A
-        # retry of the same verdict in the same run is the same round; in a new run it is this run's.
-        if prev.get("well_formed", True) and not well_formed:
-            print(f"done-review: {head[:7]} already has a {prev.get('verdict')} verdict (round {prev.get('rounds')}), "
-                  "and the answer's last line is not VERDICT: DONE or VERDICT: NOT DONE: nothing recorded",
-                  file=sys.stderr)
+    try:
+        criteria = issue_criteria(a.repo, a.num)
+    except (RuntimeError, SystemExit, KeyError, ValueError) as e:
+        print(f"done-review: cannot read acceptance criteria: {e}", file=sys.stderr)
+        return 4
+    if acceptance_only:
+        if not valid_review(prev, criteria, data["issue"]) or prev["verdict"] != "NOT DONE":
+            print("done-review: only a complete NOT DONE review can be accepted", file=sys.stderr)
             return 5
-        if prev.get("well_formed", True) and (verdict, unchecked) != (prev.get("verdict"), prev.get("unchecked")):
-            print(f"done-review: {head[:7]} already has a {prev.get('verdict')} verdict (round {prev.get('rounds')}): "
-                  "nothing recorded — a fix round and a new head, or the maintainer's acceptance", file=sys.stderr)
-            return 5
-        if same:
-            rounds -= 1
-    data["done_review"] = {
-        "verdict": verdict, "head": prev.get("head") if acceptance_only else reviewed, "pr": a.pr,
-        "unchecked": unchecked, "well_formed": well_formed, "rounds": rounds if acceptance_only else rounds + 1,
-        "accepted_by_maintainer": bool(a.accepted_by_maintainer),
-        **({"accepted_head": head} if a.accepted_by_maintainer else {}),
-        "run": run, "at": _stamp(),
-    }
+        rec = dict(prev, accepted_by_maintainer=True, accepted_head=head, at=_stamp())
+    else:
+        header = review_header(data["issue"], a.pr, head, criteria)
+        if a.prepare:
+            print(header)
+            for cid, criterion in criteria.items():
+                print(f"{cid} · {criterion}")
+            return 0
+        try:
+            text = Path(a.file).read_text(encoding="utf-8-sig")
+        except (OSError, UnicodeError) as e:
+            print(f"done-review: cannot read {a.file}: {e}", file=sys.stderr)
+            return EX_USAGE
+        result = parse_done_review(text, criteria, header)
+        if prev.get("pr") == a.pr and prev.get("head") == head:
+            # Do not let a retry (even a malformed one) erase an assessed gap on this head.
+            if valid_review(prev, criteria, data["issue"]):
+                if not result["well_formed"] or result["decisions"] != prev["decisions"]:
+                    print(f"done-review: {head[:7]} already has a {prev['verdict']} verdict: nothing recorded",
+                          file=sys.stderr)
+                    return 5
+                if prev.get("accepted_by_maintainer"):
+                    print("done-review: already accepted by the maintainer, no new review recorded")
+                    return 5
+            if same:
+                rounds -= 1
+        rec = dict(result, head=head, pr=a.pr, rounds=rounds + 1, accepted_by_maintainer=False, run=run, at=_stamp())
+    data["done_review"] = rec
+    data["steps"].pop("8", None)  # a previous passing gate cannot outlive its review
     path = save_evidence(a.repo, a.num, data)
-    rec = data["done_review"]
-    print(f"Done review: {verdict} · {rec['head'][:7]} · round {rec['rounds']}"
-          + (f" · not checked: {', '.join(unchecked)}" if unchecked else "")
-          + ("" if well_formed else " · malformed last line: counted as NOT DONE")
-          + (f" · accepted by the maintainer for {head[:7]}" if a.accepted_by_maintainer else "")
+    print(f"Done review: {rec['verdict']} · {rec['head'][:7]} · round {rec['rounds']}" + outstanding(rec)
+          + (" · malformed: " + ", ".join(rec["errors"]) if not rec["well_formed"] else "")
+          + (f" · accepted by the maintainer for {head[:7]} (exception)" if acceptance_only else "")
           + f" · recorded in {path}")
-    return 0 if verdict == "DONE" or a.accepted_by_maintainer else 1
+    return 0 if rec["verdict"] == "DONE" or acceptance_only else 1
 
 
 def in_review_facts(repo: str, num: int) -> list[dict]:
@@ -3225,8 +3336,10 @@ def cmd_evidence(a) -> int:
     path = save_evidence(a.repo, a.num, data)
     for f in facts:
         print(f"{'ok' if f['ok'] else 'FAILED':<6} {f['name']} · {f['detail']}")
-    print(f"Step {a.step}: {'every fact passed' if ok else 'a fact FAILED — fix the cause, then run evidence again'}"
-          f" · recorded in {path}")
+    result = "every fact passed" if ok else "a fact FAILED — fix the cause, then run evidence again"
+    if ok and any(f.get("completion") == "exception" for f in facts):
+        result = "maintainer exception — report skipped with the outstanding criteria"
+    print(f"Step {a.step}: {result} · recorded in {path}")
     return 0 if ok else 1
 
 
@@ -3981,7 +4094,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("num", type=int)
     p.add_argument("--pr", type=int, required=True)
     p.add_argument("--head", required=True, help="the commit the reviewer was given (its SHA): the PR's head; with --accepted-by-maintainer, the reviewed head on record")
-    p.add_argument("--file", required=True, help="the reviewer's answer; its last line is VERDICT: DONE or NOT DONE")
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--prepare", action="store_true", help="print the review header and criteria without recording a round")
+    source.add_argument("--file", help="the reviewer's HEAD, SCOPE, criterion decisions with evidence and matching verdict")
     p.add_argument("--accepted-by-maintainer", action="store_true",
                    help="the maintainer accepts this NOT DONE verdict (their decision, never the worker's)")
     p = sub.add_parser("deps")

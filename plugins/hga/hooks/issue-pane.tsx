@@ -163,6 +163,11 @@ async function unverified($: EngineInterface, id: string, step: number, since: n
     const failed = (s.facts ?? []).filter(f => f.ok !== true).map(f => f.name)
     return `failed: ${failed.length > 0 ? failed.join(', ') : 'not ok'}`
   }
+  if (step === 8) {
+    const review = s.facts?.find(f => f.name === 'done_review')
+    if (review?.completion === 'exception') return 'maintainer exception: report skipped with the accepted gaps'
+    if (!review?.ok || review.completion !== 'verified') return 'no verified criterion decisions'
+  }
   const at = typeof s.at === 'string' ? Date.parse(s.at) : NaN
   if (!Number.isFinite(at)) return "the record's time is missing or invalid"
   // Without a start there is nothing to be fresh against: a record of an earlier run would pass.
@@ -329,6 +334,9 @@ export const register: Register = on => {
     const state = String(e.state) as StepState
     if (id === '' || !Number.isInteger(step) || step < 0 || step >= STEPS.length || !STATES.includes(state)) {
       return { result: 'Invalid input: issue (owner/repo#number), step 0–12 and state (in_progress | done | skipped | not_applicable) are required.' }
+    }
+    if (step === 8 && state === 'not_applicable') {
+      return { result: 'Invalid input: review applies to every track. Report an exception as skipped with the reason.' }
     }
     const t = await $.clock.now()
     const prev = await read($, issue)

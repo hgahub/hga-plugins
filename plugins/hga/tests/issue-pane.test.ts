@@ -44,9 +44,9 @@ function evidence(on: On, steps: () => Record<string, unknown> | null) {
 const start = ($: Engine) => $.session.start({ cwd: '/tmp', surface: null, isInteractive: false } as never)
 const step = ($: Engine, args: Record<string, unknown>) =>
   $.tool.call({ tool: TOOL, ...args } as never) as Promise<{ result: string }>
-// Closes steps 1–11 as not applicable (no record needed), so step 12 can be done: the report needs a closed checklist.
+// Closes steps 1–11 as skipped or not applicable (no record needed), so step 12 can be done: the report needs a closed checklist.
 const closeChecklist = async ($: Engine, issue = ISSUE) => {
-  for (let i = 1; i <= 11; i++) await step($, { issue, step: i, state: 'not_applicable', evidence: 'Risk: low' })
+  for (let i = 1; i <= 11; i++) await step($, { issue, step: i, state: i === 8 ? 'skipped' : 'not_applicable', evidence: 'Risk: low' })
 }
 const pane = async ($: Engine) =>
   JSON.stringify(
@@ -591,4 +591,21 @@ test('the digest is the one HGA evidence writes', () => {
   expect(digest('acme/web-app#18', 7, e)).toBe('fnv1a32:edb2961e')
   expect(digest('acme/web-app#18', 3, e)).toBe('fnv1a32:eda99bc2')
   expect(digest('acme/web-app#18', 7, { ...e, digest: 'ignored' })).toBe('fnv1a32:edb2961e')
+})
+
+test('step 8 distinguishes verified criteria from legacy verdicts and maintainer exceptions', async ($, on) => {
+  engine(on)
+  mock.env(on, { HOME: '/home/test' })
+  let completion: string | undefined
+  evidence(on, () => ({ '8': entry(8, { facts: [{ name: 'done_review', ok: true, ...(completion ? { completion } : {}) }] }) }))
+  await start($)
+  await step($, { issue: ISSUE, step: 8, state: 'in_progress' })
+  const report = async (state: string) => (await step($, { issue: ISSUE, step: 8, state, evidence: 'review' })).result
+  expect(await report('not_applicable')).toContain('every track')
+  expect(await report('done')).toContain('no verified criterion decisions')
+  completion = 'exception'
+  expect(await report('done')).toContain('report skipped')
+  expect(await report('skipped')).toBe(`${ISSUE}: 1/13 done.`)
+  completion = 'verified'
+  expect(await report('done')).toBe(`${ISSUE}: 1/13 done.`)
 })
