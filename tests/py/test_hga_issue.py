@@ -403,7 +403,7 @@ def fake_review_api(hga, monkeypatch, reviews, inline=()):
     """review-wait against canned GitHub answers (Copilot)."""
     def gh(*args):
         if args[:2] == ("pr", "view"):
-            return json.dumps({"headRefOid": HEAD})
+            return json.dumps({"headRefOid": HEAD, "state": "OPEN"})
         path = args[1]
         if path.endswith("/reviews"):
             return json.dumps(reviews)
@@ -467,6 +467,7 @@ def test_review_wait_short_sha_records_the_full_head_and_step_8_passes(hga, tmp_
     assert [(r["provider"], r["head"], r["result"]) for r in hga.load_evidence("a/b", 5)["reviews"]] == [
         ("copilot", HEAD, "clean")]
     capsys.readouterr()
+    monkeypatch.setattr(hga, "issue_criteria", lambda repo, num: {"C1": "works"})
     done_on(hga, HEAD, repo="a/b", num=5, pr_num=1)
     assert hga.main(["evidence", "a/b", "5", "--step", "8", "--pr", "1"]) == 0
     assert "ok     bot_review_clean" in capsys.readouterr().out
@@ -1930,6 +1931,8 @@ def test_evidence_step3_worktree(hga, ev, gitenv, tmp_path, capsys):
 
 def fake_gh(hga, monkeypatch, view, runs="", statuses="", files="61\tapp.py\n", pr_labels=(), labels=(), follow_up=None):
     def gh(*args):
+        if args[:2] == ("api", "repos/acme/web-app/issues/18"):
+            return json.dumps({"body": "## Acceptance criteria\n1. works"})
         if args[:2] == ("pr", "view"):
             return json.dumps(list(pr_labels)) if "labels" in args else json.dumps(view)
         if args[:2] == ("repo", "view"):
@@ -2093,7 +2096,11 @@ def test_evidence_step8_review_closed_by_the_maintainer(hga, ev, tmp_path, monke
 def done_on(hga, head, repo="acme/web-app", num=18, verdict="DONE", accepted=False, pr_num=7):
     """A recorded done review (#141) of the head, as `HGA done-review` writes it."""
     data = hga.load_evidence(repo, num)
-    data["done_review"] = {"verdict": verdict, "head": head, "pr": pr_num, "unchecked": [], "rounds": 1,
+    decision = "met" if verdict == "DONE" else "gap"
+    data["done_review"] = {"criteria": {"C1": "works"}, "well_formed": True, "deferred": [],
+                           "header": hga.review_header(data["issue"], pr_num, head, {"C1": "works"}),
+                           "decisions": {"C1": {"status": decision, "evidence": "test_example"}},
+                           "accepted_head": head if accepted else None, "verdict": verdict, "head": head, "pr": pr_num, "unchecked": [], "rounds": 1,
                            "accepted_by_maintainer": accepted, "run": hga.current_run(repo, num), "at": "x"}
     hga.save_evidence(repo, num, data)
 
@@ -2105,24 +2112,32 @@ def answer(tmp_path, text):
 
 
 def done_review(hga, tmp_path, text, *extra, head=A):
+    if not text.startswith("HEAD:"):
+        header = hga.review_header("acme/web-app#18", 7, head, hga.issue_criteria("acme/web-app", 18))
+        if text.startswith("```text"):
+            text = text.replace("```text\n", f"```text\n{header}\n")
+        else:
+            text = f"{header}\n{text}"
     return hga.main(["done-review", "acme/web-app", "18", "--pr", "7", "--head", head[:7],
                      "--file", answer(tmp_path, text), *extra])
 
 
 def test_done_review_records_the_verdict_the_head_and_the_unchecked_criteria(hga, ev, tmp_path, monkeypatch, capsys):
     fake_gh(hga, monkeypatch, pr(A))
-    text = ("C1 · met · SKILL.md step 8 point 7; the old branch was not checked before\nC2 · not checked · needs a browser\n"
-            "- C3: NOT CHECKED — no CI access\n| C4 | not checked | needs a person |\n\n**VERDICT: DONE**\n\n")
-    assert done_review(hga, tmp_path, text) == 0
+    monkeypatch.setattr(hga, "issue_criteria", lambda *_: {"C1": "code", "C2": "UI", "C3": "later"})
+    text = ("C1 · met · SKILL.md:8, previous version not checked\nC2 · not checked · needs a browser\n"
+            "C3 · deferred · PR scope section\n**VERDICT: NOT DONE**\n")
+    assert done_review(hga, tmp_path, text) == 1
     rec = ev()["done_review"]
-    assert (rec["verdict"], rec["head"], rec["pr"], rec["unchecked"], rec["rounds"]) == ("DONE", A, 7, ["C2", "C3", "C4"], 1)
+    assert rec["verdict"] == "NOT DONE" and rec["head"] == A and rec["pr"] == 7
+    assert rec["unchecked"] == ["C2"] and rec["deferred"] == ["C3"]
+    assert rec["decisions"]["C3"]["evidence"] == "PR scope section"
     assert rec["accepted_by_maintainer"] is False and rec["at"]
-    assert "Done review: DONE · aaaaaaa · round 1 · not checked: C2, C3, C4" in capsys.readouterr().out
-    # the same head recorded again (a retry) is the same round; a new head's review counts up
-    assert done_review(hga, tmp_path, text) == 0
+    assert "C2: not checked · C3: deferred" in capsys.readouterr().out
+    assert done_review(hga, tmp_path, text) == 1
     assert ev()["done_review"]["rounds"] == 1
     fake_gh(hga, monkeypatch, pr(B))
-    assert done_review(hga, tmp_path, "C1 · met · x\nverdict:   done", head=B) == 0
+    assert done_review(hga, tmp_path, "C1 · met · x\nC2 · met · y\nC3 · met · z\nverdict:   done", head=B) == 0
     assert ev()["done_review"]["rounds"] == 2
 
 
@@ -2165,7 +2180,7 @@ def test_evidence_step8_needs_a_done_review_of_the_current_head(hga, ev, monkeyp
 
 def test_done_review_accepted_by_the_maintainer_is_recorded(hga, ev, tmp_path, monkeypatch, capsys):
     fake_gh(hga, monkeypatch, pr(A))
-    text = "C4 · gap · no live run\nVERDICT: NOT DONE"
+    text = "C1 · gap · no live run\nVERDICT: NOT DONE"
     assert done_review(hga, tmp_path, text) == 1
     # low class: a fix round (head B) and no second review — the maintainer accepts the recorded verdict for the
     # fixed head: no new review, so no new round, and the acceptance names the head it covers
@@ -2178,6 +2193,8 @@ def test_done_review_accepted_by_the_maintainer_is_recorded(hga, ev, tmp_path, m
     hga.save_evidence("acme/web-app", 18, data)
     capsys.readouterr()
     assert evidence(hga, 8, "--pr", "7") == 0
+    fact = next(f for f in ev()["steps"]["8"]["facts"] if f["name"] == "done_review")
+    assert fact["completion"] == "exception" and "C1: gap" in fact["detail"]
     assert "ok     done_review · NOT DONE on bbbbbbb (reviewed on aaaaaaa), accepted by the maintainer" \
         in capsys.readouterr().out
 
@@ -2188,14 +2205,14 @@ def test_done_review_refuses_a_head_the_reviewer_did_not_see_and_a_closed_pr(hga
     assert "the reviewer saw aaaaaaa, the PR's head is bbbbbbb: nothing recorded" in capsys.readouterr().err
     assert not hga.evidence_file("acme/web-app", 18).exists()  # nothing recorded
     fake_gh(hga, monkeypatch, pr(A, state="MERGED"))
-    assert done_review(hga, tmp_path, "C1 · met · x\nVERDICT: DONE") == 4
+    assert done_review(hga, tmp_path, f"HEAD: {A}\nC1 · met · x\nVERDICT: DONE") == 4
     assert "PR #7 is MERGED" in capsys.readouterr().err
 
     def broken(*args):
         raise RuntimeError("gh: authentication required")
     monkeypatch.setattr(hga, "gh", broken)
     monkeypatch.setattr(hga, "rest", broken)
-    assert done_review(hga, tmp_path, "C1 · met · x\nVERDICT: DONE") == 4
+    assert done_review(hga, tmp_path, f"HEAD: {A}\nC1 · met · x\nVERDICT: DONE") == 4
     assert "cannot read PR #7" in capsys.readouterr().err
 
 
@@ -2204,14 +2221,14 @@ def test_done_review_rounds_count_within_one_run_and_pr(hga, ev, tmp_path, monke
     state = hga.state_file("acme/web-app", 18)
     state.parent.mkdir(parents=True, exist_ok=True)
     state.write_text(json.dumps({"startedAt": 1000}), encoding="utf-8")
-    assert done_review(hga, tmp_path, "VERDICT: NOT DONE") == 1
+    assert done_review(hga, tmp_path, "C1 · gap · missing run\nVERDICT: NOT DONE") == 1
     fake_gh(hga, monkeypatch, pr(B))
-    assert done_review(hga, tmp_path, "VERDICT: DONE", head=B) == 0
+    assert done_review(hga, tmp_path, "C1 · met · test_example\nVERDICT: DONE", head=B) == 0
     assert ev()["done_review"]["rounds"] == 2 and hga.done_review_rounds("acme/web-app", 18, 1000) == 2
     # a new run of the same issue starts at 1; the old run's count is not this run's
     state.write_text(json.dumps({"startedAt": 2000}), encoding="utf-8")
     assert hga.done_review_rounds("acme/web-app", 18, 2000) is None
-    assert done_review(hga, tmp_path, "VERDICT: DONE", head=B) == 0
+    assert done_review(hga, tmp_path, "C1 · met · test_example\nVERDICT: DONE", head=B) == 0
     assert ev()["done_review"]["rounds"] == 1
 
 
@@ -2899,49 +2916,47 @@ def test_done_review_reads_a_fenced_answer(hga, ev, tmp_path, monkeypatch):
 
 def test_done_review_takes_an_uppercase_head(hga, ev, tmp_path, monkeypatch):
     fake_gh(hga, monkeypatch, pr(A))
-    assert done_review(hga, tmp_path, "VERDICT: DONE", head=A.upper()) == 0
+    assert done_review(hga, tmp_path, "C1 · met · test_example\nVERDICT: DONE", head=A.upper()) == 0
     assert ev()["done_review"]["head"] == A
 
 
 def test_an_acceptance_needs_a_recorded_review_of_its_head(hga, ev, tmp_path, monkeypatch, capsys):
     fake_gh(hga, monkeypatch, pr(B))
-    assert done_review(hga, tmp_path, "VERDICT: DONE", "--accepted-by-maintainer", head=A) == 5
+    assert done_review(hga, tmp_path, "C1 · met · test_example\nVERDICT: DONE", "--accepted-by-maintainer", head=A) == 5
     assert "done_review" not in hga.load_evidence("acme/web-app", 18)
     assert "no done review of aaaaaaa is recorded for PR #7" in capsys.readouterr().err
 
 
 def test_an_acceptance_keeps_the_recorded_verdict_and_gaps(hga, ev, tmp_path, monkeypatch):
     fake_gh(hga, monkeypatch, pr(A))
-    assert done_review(hga, tmp_path, "C4 · gap · no test\nC2 · not checked · browser\nVERDICT: NOT DONE") == 1
+    monkeypatch.setattr(hga, "issue_criteria", lambda *_: {"C1": "test", "C2": "browser"})
+    assert done_review(hga, tmp_path, "C1 · gap · no test\nC2 · not checked · browser\nVERDICT: NOT DONE") == 1
     fake_gh(hga, monkeypatch, pr(B))
-    assert done_review(hga, tmp_path, "VERDICT: DONE", "--accepted-by-maintainer", head=A) == 0
+    assert done_review(hga, tmp_path, "C1 · met · test_example\nVERDICT: DONE", "--accepted-by-maintainer", head=A) == 0
     rec = ev()["done_review"]
     assert (rec["verdict"], rec["unchecked"], rec["head"], rec["accepted_head"], rec["rounds"]) == (
         "NOT DONE", ["C2"], A, B, 1)
 
 
-def test_a_done_review_holds_for_its_head_across_runs_and_sessions(hga):
+def test_legacy_verdict_needs_a_fresh_structured_review(hga):
     data = {"done_review": {"verdict": "DONE", "head": A, "pr": 7, "run": 1000}}
-    assert hga.done_review_fact(data, 7, A)["ok"] is True
-    assert hga.done_review_fact(data, 7, B)["ok"] is False
+    assert hga.done_review_fact(data, 7, A, {"C1": "works"})["ok"] is False
+    assert hga.done_review_fact(data, 7, B, {"C1": "works"})["ok"] is False
 
 
 @pytest.mark.parametrize("tail", ["\nagentId: abc123 (for resuming)\n<usage>total_tokens: 5</usage>\n",
                                   ".\n", ".\n---\n"])
 def test_done_review_finds_the_verdict_before_trailing_text(hga, tail):
-    assert hga.parse_done_review("C1 · met · x\nVERDICT: DONE" + tail)[:2] == ("DONE", True)
-
-
-def test_done_review_reads_numbered_lines_and_the_could_not_check_line(hga):
-    text = "1. C2 · not checked · browser\n2. C3 · met · x\nCould not check: C2, C5\nVERDICT: DONE"
-    assert hga.parse_done_review(text)[2] == ["C2", "C5"]
+    header = hga.review_header("a/b#18", 7, A, {"C1": "works"})
+    rec = hga.parse_done_review(f"{header}\nC1 · met · x\nVERDICT: DONE" + tail, {"C1": "works"}, header)
+    assert rec["well_formed"] and rec["verdict"] == "DONE"
 
 
 def test_an_acceptance_names_the_reviewed_head_not_the_new_one(hga, ev, tmp_path, monkeypatch):
     fake_gh(hga, monkeypatch, pr(A))
-    assert done_review(hga, tmp_path, "C4 · gap · no test\nVERDICT: NOT DONE") == 1
+    assert done_review(hga, tmp_path, "C1 · gap · no test\nVERDICT: NOT DONE") == 1
     fake_gh(hga, monkeypatch, pr(B))
-    assert done_review(hga, tmp_path, "C4 · gap · no test\nVERDICT: NOT DONE", "--accepted-by-maintainer", head=B) == 5
+    assert done_review(hga, tmp_path, "C1 · gap · no test\nVERDICT: NOT DONE", "--accepted-by-maintainer", head=B) == 5
     assert ev()["done_review"]["head"] == A and "accepted_head" not in ev()["done_review"]
 
 
@@ -2950,9 +2965,9 @@ def test_an_acceptance_keeps_the_reviews_run_and_moves_no_round(hga, ev, tmp_pat
     state = hga.state_file("acme/web-app", 18)
     state.parent.mkdir(parents=True, exist_ok=True)
     state.write_text(json.dumps({"startedAt": 1000}), encoding="utf-8")
-    assert done_review(hga, tmp_path, "VERDICT: NOT DONE") == 1
+    assert done_review(hga, tmp_path, "C1 · gap · missing run\nVERDICT: NOT DONE") == 1
     state.write_text(json.dumps({"startedAt": 2000}), encoding="utf-8")
-    assert done_review(hga, tmp_path, "VERDICT: NOT DONE", "--accepted-by-maintainer") == 0
+    assert done_review(hga, tmp_path, "C1 · gap · missing run\nVERDICT: NOT DONE", "--accepted-by-maintainer") == 0
     rec = ev()["done_review"]
     assert (rec["run"], rec["rounds"], rec["accepted_by_maintainer"]) == (1000, 1, True)
     assert hga.done_review_rounds("acme/web-app", 18, 2000) is None
@@ -2961,7 +2976,9 @@ def test_an_acceptance_keeps_the_reviews_run_and_moves_no_round(hga, ev, tmp_pat
 @pytest.mark.parametrize("text", ["C1 · gap · x\nVERDICT: DONE\nOn second thought C1 is a gap.\nVERDICT: NOT DONE, see C1",
                                   "Format: VERDICT: DONE\nC1 · gap · x\nVERDICT: DONE but C1"])
 def test_an_earlier_done_line_never_stands_for_a_malformed_last_verdict(hga, text):
-    assert hga.parse_done_review(text)[:2] == ("NOT DONE", False)
+    header = hga.review_header("a/b#18", 7, A, {"C1": "works"})
+    rec = hga.parse_done_review(f"{header}\n{text}", {"C1": "works"}, header)
+    assert not rec["well_formed"] and rec["verdict"] == "NOT DONE"
 
 
 def test_done_review_rounds_skip_a_record_without_a_run(hga, ev):
@@ -2977,13 +2994,13 @@ def test_the_done_review_prompt_has_the_partial_prs_deferred_scope():
         encoding="utf-8")
     assert "Deliberately left for later in this PR:" in text
     assert "met | gap | not checked | deferred" in text
-    assert 'only "not checked" or "deferred" does not make it' in text
+    assert "HEAD: <full head SHA>" in text
 
 
 def test_a_judged_head_takes_no_other_verdict(hga, ev, tmp_path, monkeypatch, capsys):
     fake_gh(hga, monkeypatch, pr(A))
-    assert done_review(hga, tmp_path, "C2 · gap · x\nVERDICT: NOT DONE") == 1
-    assert done_review(hga, tmp_path, "C2 · met · y\nVERDICT: DONE") == 5
+    assert done_review(hga, tmp_path, "C1 · gap · x\nVERDICT: NOT DONE") == 1
+    assert done_review(hga, tmp_path, "C1 · met · y\nVERDICT: DONE") == 5
     assert ev()["done_review"]["verdict"] == "NOT DONE"
     assert "already has a NOT DONE verdict" in capsys.readouterr().err
 
@@ -2998,41 +3015,32 @@ def test_a_malformed_answer_may_be_replaced_on_the_same_head(hga, ev, tmp_path, 
 def test_a_malformed_retry_does_not_open_a_well_formed_not_done(hga, ev, tmp_path, monkeypatch, capsys):
     # #148: a malformed retry recorded as well_formed False let a DONE through on the same head.
     fake_gh(hga, monkeypatch, pr(A))
-    assert done_review(hga, tmp_path, "VERDICT: NOT DONE") == 1
+    assert done_review(hga, tmp_path, "C1 · gap · missing run\nVERDICT: NOT DONE") == 1
     before = dict(ev()["done_review"])
     assert done_review(hga, tmp_path, "VERDICT: NOT DONE (C1 missing)") == 5
     assert "already has a NOT DONE verdict" in capsys.readouterr().err
     assert ev()["done_review"] == before
     assert (ev()["done_review"]["well_formed"], ev()["done_review"]["rounds"]) == (True, 1)
-    assert done_review(hga, tmp_path, "VERDICT: DONE") == 5
+    assert done_review(hga, tmp_path, "C1 · met · test_example\nVERDICT: DONE") == 5
     assert ev()["done_review"]["verdict"] == "NOT DONE"
 
 
 def test_a_malformed_retry_does_not_replace_a_well_formed_done(hga, ev, tmp_path, monkeypatch):
     fake_gh(hga, monkeypatch, pr(A))
-    assert done_review(hga, tmp_path, "VERDICT: DONE") == 0
+    assert done_review(hga, tmp_path, "C1 · met · test_example\nVERDICT: DONE") == 0
     assert done_review(hga, tmp_path, "Looks done.") == 5
     assert (ev()["done_review"]["verdict"], ev()["done_review"]["well_formed"]) == ("DONE", True)
 
 
 def test_an_acceptance_does_not_move_to_a_later_push(hga, ev, tmp_path, monkeypatch, capsys):
     fake_gh(hga, monkeypatch, pr(A))
-    assert done_review(hga, tmp_path, "VERDICT: NOT DONE") == 1
+    assert done_review(hga, tmp_path, "C1 · gap · missing run\nVERDICT: NOT DONE") == 1
     fake_gh(hga, monkeypatch, pr(B))
-    assert done_review(hga, tmp_path, "VERDICT: NOT DONE", "--accepted-by-maintainer") == 0
+    assert done_review(hga, tmp_path, "C1 · gap · missing run\nVERDICT: NOT DONE", "--accepted-by-maintainer") == 0
     fake_gh(hga, monkeypatch, pr("c" * 40))
-    assert done_review(hga, tmp_path, "VERDICT: NOT DONE", "--accepted-by-maintainer") == 5
+    assert done_review(hga, tmp_path, "C1 · gap · missing run\nVERDICT: NOT DONE", "--accepted-by-maintainer") == 5
     assert ev()["done_review"]["accepted_head"] == B
     assert "accepted it for bbbbbbb" in capsys.readouterr().err
-
-
-def test_a_struck_out_verdict_is_no_verdict(hga):
-    assert hga.parse_done_review("C1 · gap · x\n~~VERDICT: DONE~~")[:2] == ("NOT DONE", False)
-
-
-def test_could_not_check_reads_only_its_list(hga):
-    assert hga.parse_done_review("Could not check: C2 (needs the browser that C1 sets up)\nVERDICT: DONE")[2] == ["C2"]
-    assert hga.parse_done_review("Could not check: C2, C5 and C7\nVERDICT: DONE")[2] == ["C2", "C5", "C7"]
 
 
 def test_a_new_run_does_not_replace_a_judged_heads_verdict(hga, ev, tmp_path, monkeypatch, capsys):
@@ -3040,12 +3048,108 @@ def test_a_new_run_does_not_replace_a_judged_heads_verdict(hga, ev, tmp_path, mo
     state = hga.state_file("acme/web-app", 18)
     state.parent.mkdir(parents=True, exist_ok=True)
     state.write_text(json.dumps({"startedAt": 1000}), encoding="utf-8")
-    assert done_review(hga, tmp_path, "C2 · gap · x\nVERDICT: NOT DONE") == 1
+    assert done_review(hga, tmp_path, "C1 · gap · x\nVERDICT: NOT DONE") == 1
     state.write_text(json.dumps({"startedAt": 2000}), encoding="utf-8")
-    assert done_review(hga, tmp_path, "C2 · met · y\nVERDICT: DONE") == 5
+    assert done_review(hga, tmp_path, "C1 · met · y\nVERDICT: DONE") == 5
     rec = ev()["done_review"]
     assert (rec["verdict"], rec["run"], rec["rounds"]) == ("NOT DONE", 1000, 1)
     assert "already has a NOT DONE verdict" in capsys.readouterr().err
     # the same verdict recorded in the new run is that run's first round
-    assert done_review(hga, tmp_path, "C2 · gap · x\nVERDICT: NOT DONE") == 1
+    assert done_review(hga, tmp_path, "C1 · gap · x\nVERDICT: NOT DONE") == 1
     assert (ev()["done_review"]["run"], ev()["done_review"]["rounds"]) == (2000, 1)
+
+
+@pytest.mark.parametrize("body", [
+    "```md\n## Acceptance criteria\n1. example\n```",
+    "## Acceptance criteria\n1. first\n### More\n2. second",
+    "## Acceptance criteria\n1. first\n   - nested",
+    "1. no heading", "## Acceptance criteria\n", "## Acceptance criteria\n2. skipped",
+    "## Acceptance criteria\n1. first\n1. repeated", "## Acceptance criteria\n- [ ] ",
+    "## Acceptance criteria\n1. first\n## Acceptance criteria\n1. again",
+])
+def test_ambiguous_issue_contract_fails_closed(hga, body):
+    with pytest.raises(ValueError):
+        hga.acceptance_criteria(body)
+
+
+def test_expected_criteria_are_read_from_the_issue(hga):
+    body = "## Goal\n1. ignore\n## Acceptance criteria\n- [ ] first\n  continued\n- [x] second\n## Delivery\n1. skip"
+    assert hga.acceptance_criteria(body) == {"C1": "first continued", "C2": "second"}
+
+
+@pytest.mark.parametrize("answer_text", [
+    "VERDICT: DONE", "C1 · gap · no test\nVERDICT: DONE", "C1 · not checked · no CI\nVERDICT: DONE",
+    "C1 · deferred · later\nVERDICT: DONE", "C1 · met · test\nC1 · met · test\nVERDICT: DONE",
+    "C1 · gap · missing\nC1 · met · test\nVERDICT: DONE", "C1 · met · test\nC2 · met · extra\nVERDICT: DONE",
+    "C1 · met · \nVERDICT: DONE", "C1 · met · —\nVERDICT: DONE", "C1 · met · test\n~~VERDICT: DONE~~",
+    "C1 · met · test\nVERDICT: NOT DONE\nVERDICT: DONE", "C1 · met · test\nCould not check: C1\nVERDICT: DONE",
+    "C1 · met · test\nVERDICT: DONE\nC1 · gap · fails",
+])
+def test_unverified_answers_cannot_pass_step8(hga, ev, tmp_path, monkeypatch, answer_text):
+    fake_gh(hga, monkeypatch, pr(A))
+    hga.save_evidence("acme/web-app", 18, {**hga.load_evidence("acme/web-app", 18),
+                                          "steps": {"7": {"ok": True, "head": A}}})
+    assert done_review(hga, tmp_path, answer_text) == 1
+    assert done_review(hga, tmp_path, answer_text, "--accepted-by-maintainer") == 5
+    assert evidence(hga, 8, "--pr", "7") == 1
+    assert not facts_of(ev, 8)["done_review"]
+
+
+def test_step8_rechecks_issue_and_rows(hga, ev, tmp_path, monkeypatch):
+    fake_gh(hga, monkeypatch, pr(A))
+    hga.save_evidence("acme/web-app", 18, {**hga.load_evidence("acme/web-app", 18),
+                                          "steps": {"7": {"ok": True, "head": A}}})
+    text = "C1 · met · test_example\nVERDICT: DONE"
+    assert done_review(hga, tmp_path, f"HEAD: {B}\n{text}") == 1
+    assert done_review(hga, tmp_path, text) == 0
+    assert evidence(hga, 8, "--pr", "7") == 0
+    assert ev()["steps"]["8"]["facts"][-2]["completion"] == "verified"
+    contract = {"C1": "changed"}
+    monkeypatch.setattr(hga, "issue_criteria", lambda *_: contract)
+    assert evidence(hga, 8, "--pr", "7") == 1
+    contract.update(C2="another criterion")
+    assert done_review(hga, tmp_path, text) == 1
+    assert "8" not in ev()["steps"]
+    assert done_review(hga, tmp_path, "C1 · met · test_a\nC2 · met · test_b\nVERDICT: DONE") == 0
+    assert evidence(hga, 8, "--pr", "7") == 0
+    data = ev()
+    data["done_review"]["unchecked"] = ["C1"]
+    hga.save_evidence("acme/web-app", 18, data)
+    assert evidence(hga, 8, "--pr", "7") == 1
+    data["done_review"]["unchecked"] = []
+    data["done_review"]["decisions"]["C2"]["status"] = "gap"
+    hga.save_evidence("acme/web-app", 18, data)
+    assert evidence(hga, 8, "--pr", "7") == 1
+
+
+def test_prepare_binds_issue_text_and_head_before_dispatch(hga, ev, tmp_path, monkeypatch, capsys):
+    fake_gh(hga, monkeypatch, pr(A))
+    args = ["done-review", "acme/web-app", "18", "--pr", "7", "--head", A, "--prepare"]
+    assert hga.main(args) == 0
+    sha, scope, criterion = capsys.readouterr().out.splitlines()
+    assert sha == f"HEAD: {A}" and scope.startswith("SCOPE: ") and criterion == "C1 · works"
+    assert not hga.evidence_file("acme/web-app", 18).exists()
+    text = f"{sha}\n{scope}\nC1 · met · test_example\nVERDICT: DONE"
+    monkeypatch.setattr(hga, "issue_criteria", lambda *_: {"C1": "different requirement"})
+    assert done_review(hga, tmp_path, text) == 1
+    assert "stale" in ev()["done_review"]["errors"][0]
+    monkeypatch.setattr(hga, "issue_criteria", lambda *_: {"C1": "works"})
+    assert done_review(hga, tmp_path, text) == 0
+    fake_gh(hga, monkeypatch, pr(B))
+    assert done_review(hga, tmp_path, text, head=B) == 1
+    assert ev()["done_review"]["verdict"] == "NOT DONE"
+
+
+def test_step8_cannot_relabel_a_review_or_use_closed_pr(hga, ev, monkeypatch):
+    done_on(hga, A)
+    data = ev()
+    data["steps"]["7"] = {"ok": True, "head": B}
+    data["done_review"]["head"] = B
+    hga.save_evidence("acme/web-app", 18, data)
+    fake_gh(hga, monkeypatch, pr(B))
+    assert evidence(hga, 8, "--pr", "7") == 1
+    assert not facts_of(ev, 8)["done_review"]
+    done_on(hga, B)
+    fake_gh(hga, monkeypatch, pr(B, state="CLOSED"))
+    assert evidence(hga, 8, "--pr", "7") == 1
+    assert not facts_of(ev, 8)["pr_open"]

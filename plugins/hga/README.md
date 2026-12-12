@@ -474,6 +474,9 @@ section's name opens or closes it.
   `review-wait` or the maintainer's closing with its follow-up issue; the status read back) and writes
   `~/.claude/hga/issue/<owner>-<repo>-<n>.evidence.json`. The step tool rejects such a step's `done` when the
   record is missing, a fact failed, the entry was edited, or it is older than the step's `in_progress`.
+  Step 8 checks the [done review](skills/issue/references/done-review.md) against the current issue and PR
+  head. Each criterion needs one decision with evidence. A deferred or unchecked item blocks verified closure.
+  A maintainer can accept the outstanding items as an explicit exception. Re-run older verdict-only reviews.
   Still reported by the model, not checked: the local `code-review` result, test counts and base failures, the
   live test, and the other steps.
 - **A closed checklist before the report:** the step tool rejects step 12's `done` while a step 0–11 is not yet

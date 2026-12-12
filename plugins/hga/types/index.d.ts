@@ -6,7 +6,7 @@ export type StepState = 'in_progress' | 'done' | 'skipped' | 'not_applicable'
 export type Step = { state: StepState; evidence: string; startedAt?: number; endedAt?: number; openedAt?: number }
 // The step evidence record (~/.claude/hga/issue/<owner>-<repo>-<n>.evidence.json), written by `HGA gate`, `HGA evidence`
 // and `HGA review-wait`; the step tool reads steps[N] (at: ISO 8601) before a done of steps 3, 5, 7, 8 and 9.
-export type EvidenceFact = { name: string; ok: boolean; detail?: string }
+export type EvidenceFact = { name: string; ok: boolean; detail?: string; completion?: 'verified' | 'exception' }
 export type EvidenceFile = {
   schema: number
   issue: string
