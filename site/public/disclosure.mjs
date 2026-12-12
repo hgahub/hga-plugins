@@ -278,13 +278,15 @@ export function measurementError(run, platform, build) {
   return "";
 }
 
+export function isDisclosureName(name) {
+  return typeof name === "string" && /^[\p{L}\p{M}\p{N} ._+()&’-]{1,60}$/u.test(name) && name.trim() !== "";
+}
+
 function validate(data) {
   if (!Array.isArray(data)) invalid();
   const [format, name, version, date, hga, results, statements] = data;
   if (
-    typeof name !== "string" ||
-    !/^[\p{L}\p{M}\p{N} ._+()&’-]{1,60}$/u.test(name) ||
-    !name.trim() ||
+    !isDisclosureName(name) ||
     !release(version) ||
     typeof hga !== "string" ||
     !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(hga) ||

@@ -123,6 +123,30 @@ test("the prototype ships disabled and missing or ambiguous trust fails closed",
   assert.equal(f.stored(), "[]");
 });
 
+test("proofs reject names that cannot be encoded in a disclosure", async () => {
+  const f = fixture();
+  const trust = JSON.parse(f.env.PUBLICATION_TRUST);
+  for (const name of ["Demo: Notes", "a".repeat(61), "   ", null]) {
+    trust.proofs[0].name = name;
+    f.env.PUBLICATION_TRUST = JSON.stringify(trust);
+    assert.throws(() => projectV2(original, { ...proof, name }), /Invalid disclosure/);
+    await f.send("/reports", null, undefined, 503);
+  }
+  assert.equal(f.stored(), "[]");
+});
+
+test("a matching proof and disclosure accept 60 Unicode code points", async () => {
+  const f = fixture();
+  const trust = JSON.parse(f.env.PUBLICATION_TRUST);
+  const name = "Árvíz " + "𐐀".repeat(54);
+  trust.proofs[0].name = name;
+  f.env.PUBLICATION_TRUST = JSON.stringify(trust);
+  const data = projectV2(original, { ...proof, name });
+  const { id } = await f.send("/submissions", "alice", { ...submission, disclosure: data });
+  await f.send("/reports/" + id + "/approve", "moderator", {});
+  assert.equal((await f.send("/reports/" + id)).proof.name, name);
+});
+
 test("only explicit consent and an active proof for the exact release can create a submission", async () => {
   const f = fixture();
   for (const actor of [null, "bob", "moderator"]) await f.send("/submissions", actor, submission, 403);

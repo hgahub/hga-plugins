@@ -1,5 +1,5 @@
 // One small, private pilot registry. Only trusted maintainer configuration grants release rights.
-import { encode, platforms } from "../public/disclosure.mjs";
+import { encode, isDisclosureName, platforms } from "../public/disclosure.mjs";
 
 const day = 86_400_000;
 const maxAge = 90 * day;
@@ -65,9 +65,7 @@ function trust(env) {
         !grants.has(id) &&
         !releases.has(release) &&
         (!apps.has(app) || apps.get(app) === publisher) &&
-        typeof name === "string" &&
-        name.trim() &&
-        name.length <= 120 &&
+        isDisclosureName(name) &&
         Number.isInteger(platform) &&
         platform > 0 &&
         platform < platforms.length &&
