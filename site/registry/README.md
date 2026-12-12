@@ -46,15 +46,7 @@ One SQLite-backed Durable Object serializes the small pilot. State and audit mut
 
 ## Local verification
 
-From the repository root with Node 22, run the dependency-free contract tests. The optional smoke test needs a temporary Wrangler and Miniflare installation. It bundles the actual Worker and exercises the disabled mode, submission, moderation, feedback, withdrawal, stale reads and scheduled cleanup inside local workerd. It never uses a live binding.
-
-```sh
-node --test site/disclosure.test.mjs site/registry.test.mjs
-tmp=$(mktemp -d)
-npm install --prefix "$tmp" --no-audit --no-fund --ignore-scripts wrangler@4.92.0 miniflare@4.20260515.0
-"$tmp/node_modules/.bin/wrangler" deploy --dry-run --config site/registry/wrangler.jsonc --outdir "$tmp/bundle"
-node site/registry/smoke.mjs "$tmp/bundle/worker.js"
-```
+From the repository root, run `node --test site/disclosure.test.mjs site/registry.test.mjs` for the dependency-free contract tests. Use `bash site/preflight.sh` for the [full release checks](../README.md#release-workflow), including the bundled Worker. The local smoke test exercises disabled mode, submission, moderation, feedback, withdrawal, stale reads and scheduled cleanup inside workerd. It never uses a live binding.
 
 ## Decision before any live use
 

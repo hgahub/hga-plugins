@@ -1,0 +1,32 @@
+name: Site preflight
+
+on:
+  pull_request:
+    paths:
+      - "site/**"
+      - "plugins/hga/skills/app-review/assets/**"
+      - ".github/workflows/site-preflight.yml"
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "plugins/hga/skills/app-review/assets/**"
+      - ".github/workflows/site-preflight.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check public assets, dry-run both Workers and exercise the isolated registry
+        run: bash site/preflight.sh
