@@ -82,11 +82,9 @@ function display(data, kind) {
       : " · Pilot link");
   const warnings = conflicts(data);
   $("conflicts").hidden = !warnings.length;
-  $("conflicts").replaceChildren();
-  if (warnings.length) {
-    add($("conflicts"), "strong", "Check these differences");
-    for (const text of warnings) add($("conflicts"), "p", text);
-  }
+  const messages = $("conflict-messages");
+  messages.replaceChildren();
+  for (const text of warnings) add(messages, "p", text);
   $("statements").replaceChildren();
   add($("statements"), "p", declared ? "Declared on " + declared : "Statement date unknown");
   const entries = format === 1 ? questions.entries() : Object.entries(fields);

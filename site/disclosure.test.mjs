@@ -186,6 +186,15 @@ test("a missing count differs from zero and a network-only observation needs no 
   }
 });
 
+test("a single transfer conflict is reported once, independent marketing conflicts stay visible", () => {
+  const warnings = (answers) => conflicts(projectV2(report, { ...base, answers }));
+  assert.equal(warnings({ purpose: 1, marketing: 2 }).length, 1);
+  assert.match(warnings({ purpose: 1, marketing: 2 })[0], /no-transfer/);
+  assert.equal(warnings({ purpose: 1, partners: 4 }).length, 1);
+  assert.equal(warnings({ purpose: 1, marketing: 1, partners: 4 }).length, 2);
+  assert.deepEqual(warnings({ purpose: 2, retention: 1 }), []);
+});
+
 test("conflicting signals remain visible without silently picking a winner", () => {
   const answers = { purpose: 1, marketing: 1, partners: 4, consent: 2, export: 5 };
   const rows = [

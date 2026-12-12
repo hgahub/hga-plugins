@@ -316,7 +316,8 @@ export function conflicts(data) {
   // For the four transfer questions, 1 means none. Purposes 5 and 6 explicitly include marketing.
   const noTransfers = [purpose, categories, recipients, consent].includes(1);
   const usesMarketing = [5, 6].includes(purpose) || marketing > 1 || partners > 1;
-  const noMarketing = [1, 2, 3, 4, 7].includes(purpose) || marketing === 1 || partners === 1;
+  // Purpose 1 already triggers the transfer warning. Keep independent marketing conflicts visible.
+  const noMarketing = [2, 3, 4, 7].includes(purpose) || marketing === 1 || partners === 1;
   if (
     noTransfers &&
     ([purpose, categories, recipients, consent].some((v) => v > 1) || usesMarketing || run?.transfer >= 2)

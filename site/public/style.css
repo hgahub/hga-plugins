@@ -414,14 +414,19 @@ small {
   column-gap: 16px;
 }
 .grid > label,
-input,
-select {
+.grid input,
+.grid select {
   min-width: 0;
 }
 #conflicts {
   color: #773410;
   background: #fff3e4;
   border-color: #dfb890;
+}
+#conflicts h2 {
+  margin: 0;
+  font-size: 20px;
+  color: inherit;
 }
 #conflicts p {
   color: inherit;
