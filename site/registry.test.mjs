@@ -1,3 +1,4 @@
+import { directory } from "./registry/directory.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash, randomBytes } from "node:crypto";
@@ -370,4 +371,142 @@ test("replacing proof metadata under an existing ID cannot transfer old reports 
   f.env.PUBLICATION_TRUST = JSON.stringify(trust);
   await f.send("/reports/" + id, null, undefined, 404);
   assert.deepEqual(await f.send("/reports"), []);
+});
+
+// Use the same anonymous snapshot as the Worker, including the registry sweep on every read.
+async function browse(f, query = "", status = 200, links) {
+  const registry = {
+    async fetch(url) {
+      assert.equal(url, "https://registry.test/reports");
+      return Response.json(await f.send("/reports"));
+    },
+  };
+  const page = await directory(registry, new URL("https://registry.test/directory" + query), links);
+  assert.equal(page.status, status);
+  assert.equal(page.headers.get("cache-control"), "no-store");
+  assert.equal(page.headers.get("referrer-policy"), "no-referrer");
+  assert.match(page.headers.get("content-security-policy"), /default-src 'none'/);
+  return page.text();
+}
+
+async function extraRelease(f, changes, patch = {}) {
+  const grant = { ...proof, id: "second", version: "2.0", ...changes };
+  const trust = JSON.parse(f.env.PUBLICATION_TRUST);
+  trust.proofs.push(grant);
+  f.env.PUBLICATION_TRUST = JSON.stringify(trust);
+  const data = projectV2(original, { ...grant, ...patch });
+  const { id } = await f.send("/submissions", grant.publisher, {
+    ...submission,
+    proof: grant.id,
+    disclosure: data,
+  });
+  await f.send("/reports/" + id + "/approve", "moderator", {});
+  return id;
+}
+
+test("directory composes filters on app ID or name, exact version, platform and source review day", async () => {
+  const f = fixture();
+  const id = await f.publish();
+  const next = await extraRelease(f, { platform: 2, name: "Arts & Crafts" });
+  const found = await browse(f, "?app=TEST.APP&version=1.0&platform=Android&date=" + disclosure[3]);
+  assert.ok(found.includes(id) && !found.includes(next));
+  assert.match(await browse(f, "?app=cRaFt"), /Arts &amp; Crafts/);
+  for (const filter of [
+    "date=2001-01-01",
+    "version=1",
+    "platform=Web",
+    "app=missing",
+    "app=Demo&platform=iOS",
+  ])
+    assert.match(await browse(f, "?" + filter), /No matching releases/);
+  assert.match(await browse(f, "?app=%22%3E%3Ctest%3E"), /&quot;&gt;&lt;test&gt;/);
+  for (const query of ["?app=a&app=b", "?compare=x", "?release=x&app=b", "?url=private"])
+    await browse(f, query, 400);
+});
+
+test("directory never serves pending, superseded, withdrawn or expired data", async () => {
+  const f = fixture();
+  const { id } = await f.send("/submissions", "alice", submission);
+  assert.match(await browse(f), /No releases have been published/);
+  await browse(f, "?release=" + id, 404);
+  await f.send("/reports/" + id + "/approve", "moderator", {});
+  const { id: replacement } = await f.send("/submissions", "alice", { ...submission, replaces: id });
+  assert.ok(!(await browse(f)).includes(replacement));
+  await f.send("/reports/" + replacement + "/approve", "moderator", {});
+  await browse(f, "?release=" + id, 404);
+  const peer = await extraRelease(f, {});
+  const pair = "?release=" + peer + "&compare=" + replacement;
+  await browse(f, pair);
+  await f.send("/reports/" + replacement + "/withdraw", "alice", {});
+  assert.doesNotMatch(await browse(f, pair, 404), /Demo/);
+  assert.ok(!(await browse(f, "?release=" + peer)).includes(replacement));
+  f.advance(31 * day);
+  await browse(f, "?release=" + peer, 404);
+  assert.match(await browse(f), /No releases have been published/);
+});
+
+test("comparison requires distinct releases from the same app, publisher and platform", async () => {
+  for (const changes of [{ app: "other.app" }, { app: "different.app", publisher: "bob" }, { platform: 2 }]) {
+    const f = fixture();
+    const id = await f.publish();
+    const other = await extraRelease(f, changes);
+    const query = "?release=" + id;
+    assert.doesNotMatch(await browse(f, query), /name="compare"/);
+    await browse(f, query + "&compare=" + other, 404);
+    await browse(f, query + "&compare=" + id, 404);
+  }
+});
+
+test("evidence tables retain unknowns, zero counts, discrepancies and all source topics", async () => {
+  const f = fixture();
+  const first = await f.publish();
+  const second = await extraRelease(
+    f,
+    {},
+    {
+      answers: { marketing: 1 },
+      run: { date: disclosure[3], transfer: 3, sessions: 30, crashed: 0, unresponsive: null },
+    },
+  );
+  const html = await browse(f, "?release=" + first + "&compare=" + second);
+  assert.equal(html.match(/<h2>Source checks ·/g).length, 5);
+  assert.match(html, /excludes marketing/);
+  assert.match(html, /Sessions with a crash<small class="change">Changed.*Unknown.*0 of 30/);
+  assert.match(
+    html,
+    /Sessions with a freeze<\/th><td class="unknown">Unknown<\/td><td class="unknown">Unknown/,
+  );
+  assert.match(html, /Marketing data<small class="change">Changed/);
+  assert.match(html, /href="#difference-0"/);
+  assert.doesNotMatch(html, /credentials|evidence":|moderation|replaces/);
+});
+
+test("only operator-supplied commit links for this exact revision appear, without elevating trust", async () => {
+  const f = fixture();
+  const id = await f.publish();
+  const query = "?release=" + id;
+  const url = "https://github.com/example/reproduction.v2/commit/" + "a".repeat(40);
+  const html = await browse(f, query, 200, { [id]: url });
+  assert.ok(html.includes(url));
+  assert.match(html, /Independent review · Unknown/);
+  for (const links of [
+    { other: url },
+    { [id]: url.replace("reproduction.v2", ".") },
+    { [id]: url.replace("reproduction.v2", "..") },
+    { [id]: url + "?extra" },
+    { [id]: "https://other.example/" },
+    { [id]: 42 },
+  ])
+    assert.match(await browse(f, query, 200, links), /No reproduction linked/);
+});
+
+test("directory failures never look like an empty or cached directory", async () => {
+  for (const fetch of [
+    () => new Response(null, { status: 503 }),
+    () => Promise.reject(new Error("offline")),
+  ]) {
+    const response = await directory({ fetch }, new URL("https://registry.test/directory"));
+    assert.equal(response.status, 503);
+    assert.match(await response.text(), /Directory unavailable/);
+  }
 });
