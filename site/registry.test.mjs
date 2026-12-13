@@ -485,12 +485,14 @@ test("only operator-supplied commit links for this exact revision appear, withou
   const f = fixture();
   const id = await f.publish();
   const query = "?release=" + id;
-  const url = "https://github.com/example/reproduction/commit/" + "a".repeat(40);
+  const url = "https://github.com/example/reproduction.v2/commit/" + "a".repeat(40);
   const html = await browse(f, query, 200, { [id]: url });
   assert.ok(html.includes(url));
   assert.match(html, /Independent review · Unknown/);
   for (const links of [
     { other: url },
+    { [id]: url.replace("reproduction.v2", ".") },
+    { [id]: url.replace("reproduction.v2", "..") },
     { [id]: url + "?extra" },
     { [id]: "https://other.example/" },
     { [id]: 42 },

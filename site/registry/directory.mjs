@@ -87,7 +87,12 @@ function listing(reports, params) {
 // A link is a reference, never a change to the independent review verdict.
 function reproduction(id, links) {
   const url = links[id];
-  if (typeof url !== "string" || !/^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/commit\/[a-f0-9]{40}$/.test(url))
+  // Browsers resolve "." and ".." path segments before navigating to the commit.
+  if (
+    typeof url !== "string" ||
+    !/^https:\/\/github\.com\/[\w-]+\/[\w.-]+\/commit\/[a-f0-9]{40}$/.test(url) ||
+    new URL(url).href !== url
+  )
     return "No reproduction linked";
   return `<a href="${escape(url)}" rel="noreferrer">Independent reproduction on GitHub</a>`;
 }
