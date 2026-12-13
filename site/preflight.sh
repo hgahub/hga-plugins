@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 node site/check-pilot.mjs
-node --test site/disclosure.test.mjs site/registry.test.mjs
+node --test site/disclosure.test.mjs site/registry.test.mjs site/registry/staging/history.test.mjs
 
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -14,3 +14,5 @@ wrangler="$tmp/node_modules/.bin/wrangler"
 "$wrangler" deploy --dry-run --config site/wrangler.jsonc --outdir "$tmp/pilot"
 "$wrangler" deploy --dry-run --config site/registry/wrangler.jsonc --outdir "$tmp/registry"
 node site/registry/smoke.mjs "$tmp/registry/worker.js"
+"$wrangler" deploy --dry-run --config site/registry/staging/wrangler.jsonc --outdir "$tmp/staging"
+node site/registry/staging/local.mjs "$tmp/staging/worker.js"
