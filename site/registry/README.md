@@ -4,6 +4,8 @@ This is a separate, disabled Cloudflare Worker for [#168](https://github.com/hga
 
 **Maintainer review is required before writes.** Do not deploy this prototype with real data. The committed configuration disables the registry, workers.dev and preview URLs. The local smoke test opens a disposable instance with synthetic credentials. The normal site deployment does not include it.
 
+For the separate synthetic integration environment, see the [private staging runbook](staging/README.md). Never deploy the prototype configuration for a staging test.
+
 ## Establishing control
 
 The prototype consumes a maintainer decision. It does not automate domain, store or binary verification. Never accept the publisher, proof contents or a verification badge from the request body.

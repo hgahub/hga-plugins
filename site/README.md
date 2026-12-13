@@ -45,7 +45,7 @@ Use one public static pilot during development. The [Site preflight workflow](..
 bash site/preflight.sh
 ```
 
-The check verifies the public file list, prints SHA-256 hashes, runs both test suites, dry-runs packaging for both Workers and exercises the bundled registry in disposable Miniflare storage. It uses synthetic data and needs no Cloudflare credentials. A green check does not deploy anything. The public pilot and its live data are never contacted by this workflow.
+The check verifies the public file list, prints SHA-256 hashes, runs both test suites, dry-runs packaging for the pilot, registry and [private staging](registry/staging/README.md) Workers and exercises both registry bundles in disposable Miniflare storage. It uses synthetic data and needs no Cloudflare credentials. A green check does not deploy anything. The public pilot and its live data are never contacted by this workflow.
 
 ### Release the static pilot
 
