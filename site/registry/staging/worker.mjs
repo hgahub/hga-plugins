@@ -17,6 +17,12 @@ export class StagingRegistry extends DurableObject {
     });
   }
 
+  async storageStatus() {
+    // Read without invoking fetch(), sweeping records or setting an alarm.
+    const alarm = await this.ctx.storage.getAlarm();
+    return { populated: Array.from(this.ctx.storage.kv.list({ limit: 1 })).length > 0, alarm };
+  }
+
   async alarm() {
     await this.ctx.storage.deleteAll();
   }
@@ -43,6 +49,15 @@ export default {
       if (!crypto.subtle.timingSafeEqual(bytes.encode(hex), bytes.encode(session.digest))) return denied();
       const url = new URL(request.url);
       if (url.search) return denied(400);
+      // A probe key cannot read or write reports. Only the operator's secret
+      // selects the two objects. The request never supplies an object name.
+      if ("inspect" in session) {
+        if (url.pathname !== "/storage-status" || request.method !== "GET") return denied();
+        const results = await Promise.all(
+          session.inspect.map((id) => env.STAGE.getByName(id).storageStatus()),
+        );
+        return Response.json(results, { headers: { "Cache-Control": "no-store" } });
+      }
       // A fresh session always selects an empty object, including during recovery.
       const registry = env.STAGE.getByName(session.digest);
       if (url.pathname === "/directory") {

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as wait } from "node:timers/promises";
 import { session } from "./session.mjs";
-import { check, verifyRecovery } from "./check.mjs";
+import { check, verifyRecovery, verifyProbe } from "./check.mjs";
 
 const name = "hga-registry-staging";
 const domain = "hga-posta";
@@ -49,16 +49,13 @@ if (!info.isFile() || info.uid !== process.getuid() || info.mode & 0o077)
   throw Error("Check token ownership and permissions");
 const token = readFileSync(file, "utf8").trim();
 if (!token || /\s/.test(token)) throw Error("Invalid staging token file");
-async function page(path) {
+async function api(path) {
   const response = await fetch(
     "https://api.cloudflare.com/client/v4/accounts/" + account + "/workers/" + path,
     { headers: { Authorization: "Bearer " + token }, redirect: "error", signal: AbortSignal.timeout(15000) },
   );
   if (!response.ok) throw Error("Cloudflare readback failed: " + response.status);
-  return response.json();
-}
-async function api(path) {
-  return (await page(path)).result;
+  return (await response.json()).result;
 }
 if ((await api("subdomain")).subdomain !== domain) throw Error("Unexpected workers.dev account");
 const binary = execFileSync("wrangler", ["--version"], { encoding: "utf8" }).trim();
@@ -93,43 +90,13 @@ function deploy(settings) {
   }
 }
 
-async function confirm(key, expected) {
+async function confirm(key, expected, path = "/reports") {
   for (let i = 0; i < 15; i++) {
-    const response = await send("/reports", { headers: { "X-HGA-Stage": key } }).catch(() => null);
+    const response = await send(path, { headers: { "X-HGA-Stage": key } }).catch(() => null);
     if (response?.status === expected && response.headers.get("cache-control") === "no-store") return;
     await wait(2000);
   }
   throw Error("Staging access readback failed");
-}
-
-async function objects() {
-  const namespaces = await api("durable_objects/namespaces?per_page=100");
-  const ns = namespaces.find((n) => n.script === name && n.class === "StagingRegistry" && n.use_sqlite);
-  if (!ns) throw Error("Missing staging SQLite namespace");
-  const items = [];
-  let cursor = "";
-  do {
-    const path = "durable_objects/namespaces/" + ns.id + "/objects?limit=100";
-    const { result, result_info } = await page(
-      path + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
-    );
-    items.push(...result);
-    if (result.length < 100) break;
-    const next = result_info?.cursor;
-    if (!next || next === cursor) throw Error("Incomplete staging object inventory");
-    cursor = next;
-  } while (cursor);
-  return items;
-}
-
-async function storedAfter(before) {
-  for (let i = 0; i < 10; i++) {
-    const added = (await objects()).filter((o) => o.hasStoredData === true && !before.has(o.id));
-    if (added.length === 1) return added[0].id;
-    if (added.length > 1) throw Error("Concurrent staging sessions");
-    await wait(2000);
-  }
-  throw Error("No newly populated staging object observed");
 }
 
 let active;
@@ -138,42 +105,50 @@ async function start(s) {
   deploy(s.config);
   const route = await api("scripts/" + name + "/subdomain");
   if (!route.enabled || route.previews_enabled !== false) throw Error("Unexpected staging routing");
-  await confirm(s.stage, 200);
+  await confirm(s.stage, 200, s.config.inspect ? "/storage-status" : "/reports");
 }
 
 async function lock() {
   deploy({});
-  await confirm(active?.stage ?? session().stage, 403);
+  await confirm(
+    active?.stage ?? session().stage,
+    403,
+    active?.config.inspect ? "/storage-status" : "/reports",
+  );
   active = undefined;
   console.log("Staging locked");
 }
 
 async function recover() {
-  const initial = await objects();
-  if (initial.some((o) => o.hasStoredData !== false)) throw Error("Prior staging data still present");
-  const before = new Set(initial.map((o) => o.id));
-  const first = session(210000, 90000);
+  const first = session(240000, 90000);
   await start(first);
-  let withdrawn, original;
-  await check(send, first, async (id) => {
+  let withdrawn;
+  await check(send, first, (id) => {
     withdrawn = id;
-    original = await storedAfter(before);
-    before.add(original);
-    console.log("Original object contains stored data");
   });
   await lock();
-  const next = session(120000);
+  const next = session(150000);
   await start(next);
   await verifyRecovery(send, first, next, withdrawn);
-  const replacement = await storedAfter(before);
-  console.log("Replacement object contains stored data");
   await lock();
+  const probe = session(360000);
+  delete probe.config.trust;
+  probe.config.inspect = [first.config.digest, next.config.digest];
+  await start(probe);
+  const read = () => verifyProbe(send, probe, first, next);
+  const initial = await read();
+  if (
+    !initial.every(
+      (item, i) => item.populated === true && item.alarm === [first.config.end, next.config.end][i],
+    )
+  )
+    throw Error("Missing stored records or incorrect cleanup alarm");
+  console.log("Both objects contain records and their alarms match the session deadlines");
   const deadline = Math.max(first.config.end, next.config.end);
-  await wait(Math.max(0, deadline - Date.now()));
+  await wait(Math.max(0, deadline - Date.now() + 1000));
   for (let i = 0; i < 24; i++) {
-    const list = await objects();
-    if ([original, replacement].every((id) => list.some((o) => o.id === id && o.hasStoredData === false))) {
-      console.log("Both tracked objects changed from stored to empty after expiry");
+    if ((await read()).every((item) => item.populated === false && item.alarm === null)) {
+      console.log("Both tracked objects changed from populated to empty with no alarm remaining");
       return;
     }
     await wait(5000);

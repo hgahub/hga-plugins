@@ -103,3 +103,19 @@ export async function verifyRecovery(send, previous, current, withdrawn) {
   await get(path, current.stage, 404);
   console.log("Recovery passed: obsolete credentials denied, withdrawn ID absent, fresh moderation verified");
 }
+
+export async function verifyProbe(send, probe, first, next) {
+  const request = (path, key, method = "GET") =>
+    send(path, { method, headers: key ? { "X-HGA-Stage": key } : {} });
+  for (const key of [null, first.stage, next.stage])
+    assert.equal((await request("/storage-status", key)).status, 403);
+  assert.equal((await request("/reports", probe.stage)).status, 403);
+  assert.equal((await request("/submissions", probe.stage, "POST")).status, 403);
+  const response = await request("/storage-status", probe.stage);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const items = await response.json();
+  assert.equal(items.length, 2);
+  for (const item of items) assert.deepEqual(Object.keys(item).sort(), ["alarm", "populated"]);
+  return items;
+}
