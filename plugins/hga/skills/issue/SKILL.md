@@ -13,6 +13,7 @@ Use the installed helper on every host. This file is `<root>/skills/<skill>/SKIL
 from its own folder. Replace unexpanded `${CLAUDE_PLUGIN_ROOT}` with that root and `${CLAUDE_SKILL_DIR}` with
 the folder of this file. Python 3.9+ is required. On Windows try `py -3`, then `python`. Use the host question
 tool (`request_user_input` on Codex) or ask in text. Give Codex users `$hga:<name> …` for `/hga:<name> …`.
+`hga:init` and `hga:dashboard` start only by the user's own command. Never load them as a fallback.
 The dashboard runs only under Claude Code.
 
 On Codex use **portable runs** below, including when a Claude session is also open. Start in the repository,
