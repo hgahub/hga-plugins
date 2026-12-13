@@ -609,3 +609,25 @@ test('step 8 distinguishes verified criteria from legacy verdicts and maintainer
   completion = 'verified'
   expect(await report('done')).toBe(`${ISSUE}: 1/13 done.`)
 })
+
+test('a portable snapshot projects the named run without replacing the session issue', async ($, on) => {
+  engine(on)
+  const run = 'a'.repeat(32)
+  const writes: string[] = []
+  on('fs.write', ($, e) => { writes.push(String(e.path)); return { value: undefined } as never })
+  on('process.run', ($, e) => {
+    expect(e.argv.slice(-6)).toEqual(['run-show', 'acme/web-app', '19', '--run', run, '--projection'])
+    const state = { issue: 'acme/web-app#19', startedAt: 900000, updatedAt: 901000, steps: Array(13).fill(null) }
+    const stdout = JSON.stringify({ state, run, revision: 4 })
+    return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false } } as never
+  })
+  await start($)
+  await step($, { issue: ISSUE, step: 0, state: 'done', evidence: 'repo-check OK' })
+  const before = writes.length
+  const show = (args: string) => $.command.run({ command: 'issue-pane', args } as never)
+  await show('acme/web-app#19 ' + run)
+  expect(await pane($)).toContain('snapshot r4')
+  await show('clear')
+  expect(await pane($)).toContain('#18')
+  expect(writes.length).toBe(before)
+})

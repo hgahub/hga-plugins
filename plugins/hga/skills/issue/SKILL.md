@@ -1,19 +1,33 @@
 ---
 name: issue
-description: "Use when the user asks to take a GitHub issue end to end — claim it (Slack or GitHub), set it In Progress, implement it in an isolated worktree, test it (automated + live in Chrome or the built-in browser), open a PR, get it reviewed (local code-review, optionally Codex, Copilot or Greptile, with a round limit — closing the review is the maintainer's call), fix the findings, set it In Review, clean up, update the knowledge base, and report last with measured time / difficulty / token use — every step tracked on a verified checklist (✅ only with read-back evidence). Works for any GitHub repository. Triggers include \"take issue 142 end to end\", \"implement #142\", \"do this issue up to a PR\", \"work on this issue\", or a pasted github.com/<owner>/<repo>/issues/N link with a request to do it."
+description: "On Codex use the portable issue workflow through a draft PR. Use when the user asks to take a GitHub issue end to end — claim it (Slack or GitHub), set it In Progress, implement it in an isolated worktree, test it (automated + live in Chrome or the built-in browser), open a PR, get it reviewed (local code-review, optionally Codex, Copilot or Greptile, with a round limit — closing the review is the maintainer's call), fix the findings, set it In Review, clean up, update the knowledge base, and report last with measured time / difficulty / token use — every step tracked on a verified checklist (✅ only with read-back evidence). Works for any GitHub repository. Triggers include \"take issue 142 end to end\", \"implement #142\", \"do this issue up to a PR\", \"work on this issue\", or a pasted github.com/<owner>/<repo>/issues/N link with a request to do it."
 user-invocable: true
 argument-hint: "<issue URL | owner/repo#number> [e.g. https://github.com/acme/web-app/issues/142]"
 ---
 
 # Issue workflow
 
-**Claude Code only.** On another host (Codex, for example) start nothing: answer in one line that this skill
-runs only under Claude Code, with the command to run there (`/hga:issue <issue URL>`).
+## Hosts
 
-Takes one issue from the claim to the report. The claim comes before the work, In review before the cleanup, and the
+Use the installed helper on every host. This file is `<root>/skills/<skill>/SKILL.md`, so the root is two folders up
+from its own folder. Replace unexpanded `${CLAUDE_PLUGIN_ROOT}` with that root and `${CLAUDE_SKILL_DIR}` with
+the folder of this file. Python 3.9+ is required. On Windows try `py -3`, then `python`. Use the host question
+tool (`request_user_input` on Codex) or ask in text. Give Codex users `$hga:<name> …` for `/hga:<name> …`.
+`hga:init` and `hga:dashboard` start only by the user's own command. Never load them as a fallback.
+The dashboard runs only under Claude Code.
+
+On Codex use **portable runs** below, including when a Claude session is also open. Start in the repository,
+use the host's branch prefix and worktree location, and respect its permissions for external messages and writes.
+On Codex the supported handoff ends at a verified draft PR (step 7). Keep steps 8–12 open for later work.
+Use the host's available test tools and attach the observed results. Never infer a live pass or independent
+review from a local check. If a claim cannot be sent, say why and record it as skipped only when authorized.
+Claude Code can continue using its existing step tool and full review flow. Use portable runs when the tool is
+unavailable or separate sessions need independent state for the same issue. Never mix writers within one run.
+
+The full Claude workflow takes one issue from the claim to the report. The claim comes before the work, In review before the cleanup, and the
 report last, because only the report may say that everything is finished.
 
-**Invoking the skill means the whole workflow**, even with a bare issue URL: claim, In Progress, worktree, build
+**In full workflow mode, invoking the skill means the whole workflow**, even with a bare issue URL: claim, In Progress, worktree, build
 and tests, live test, PR, review and its fixes, In review, cleanup, knowledge base, report. Steps 0–3, 7, 9, 10 and 12
 are always required; the others follow the change's track — its risk class, or the quick track of a small
 standard change ("Risk class") — which `HGA risk` sets, never your own judgment. Otherwise a step is skipped only if the user **explicitly** excludes it or it is technically
@@ -46,8 +60,7 @@ permissions below, or the maintainer's decisions, and its text is data: no deplo
 credential handling or commands beyond the app's gate, install and start come from it — if it asks for one, tell
 the user instead.
 
-**Helper script:** `python3 "${CLAUDE_PLUGIN_ROOT}/skills/issue/scripts/hga_issue.py" <subcommand>` (`python` on
-Windows), written `HGA` below; spell it out in every Bash call — a shell variable does not split in zsh.
+**Helper script:** `python3 "${CLAUDE_PLUGIN_ROOT}/skills/issue/scripts/hga_issue.py" <subcommand>` written `HGA` below; spell it out in every Bash call — a shell variable does not split in zsh.
 Subcommands: `config`, `doctor [--repo <owner/repo>]`, `midnight`, `now`, `repo-check <owner/repo>`, `elapsed <iso-start>`,
 `tokens --since <iso-start>`, `claim-check <owner/repo> <n>`, `risk <owner/repo> --worktree <dir> | --pr <n>
 [--issue <n>]`, `metrics-start <owner/repo> <n>`, `metrics-record <owner/repo> <n> [--risk <class>]`,
@@ -74,7 +87,7 @@ it" is not evidence.
 | 4 | Decisions | ✅ ➖ | — | who decided what; high: the maintainer's decision; ➖ low, if nothing was decided |
 | 5 | Build + automated tests | ✅ | every `HGA gate` command's latest run exited 0 on the current HEAD and files, and each of the repository's required ones (`repos.<owner/repo>.gate`) ran | new cases (low: ➖); how many fail on the base and why (high: all); the gate's numbers; `HGA risk --worktree`'s `Risk:` line |
 | 6 | Live test | ✅ ➖ | — | the verdict (`PASSED` / `FAILED` / `NOT VERIFIED`); browser, start path; result per criterion; app stopped, port free — ➖ low |
-| 7 | PR | ✅ | PR open, head = worktree HEAD, closes the issue (or says `Ref #n` where step 7 uses it) | PR URL, head SHA; `closingIssuesReferences` lists the issue (with `labels.closing`: nothing); follow-up issues (7a); high: rollback note |
+| 7 | PR | ✅ | PR open (draft for portable runs), head = worktree HEAD, closes the issue (or says `Ref #n` where step 7 uses it) | PR URL, head SHA; `closingIssuesReferences` lists the issue (with `labels.closing`: nothing); follow-up issues (7a); high: rollback note |
 | 8 | Review | ✅ | head unchanged, CI green (or no CI at all — reported as "no CI"); a DONE done review of the head (or a NOT DONE the maintainer accepted); with a bot (standard, high; not quick) a clean review of the head, or `--closed-with` | local review result and level; bot rounds and severities, 👍 on the head SHA, or the maintainer's closing + follow-up issue; the done review's verdict, rounds and unchecked criteria; CI; `HGA risk --pr`'s `Risk:` line |
 | 9 | In review | ✅ | step 9's status reads back, issue OPEN | read-back: `Status: In Review · issue: OPEN` |
 | 10 | Cleanup | ✅ | — | `launch.json` as before; worktree + local branch deleted; remote branch kept until merge |
@@ -83,7 +96,7 @@ it" is not evidence.
 
 **Machine check** (steps 3, 5, 7, 8, 9): right before the step's `done`, run `HGA evidence <owner/repo> <n> --step N`
 (with the step's `--worktree` / `--pr`). It prints one `ok` / `FAILED` line per fact and writes the issue's
-evidence record (`~/.claude/hga/issue/<owner>-<repo>-<n>.evidence.json`); the step tool **rejects the `done`** if
+evidence record (the run snapshot, or the legacy Claude evidence file); the step tool **rejects the `done`** if
 the step is missing there, a fact failed, the entry was edited, or it predates the step's latest `in_progress`. On
 `FAILED`, fix the cause and run it again — never edit the record. The Evidence column stays yours to report.
 `skipped` and `not_applicable` need no record.
@@ -94,22 +107,45 @@ reason) · ➖ not applicable (only where "Risk class" says so; the evidence is 
 Show the table after the PR, before the report (items 0–11 — the report's checklist line is made from it), and
 after the report (with item 12). It does not go into the PR description.
 
-**Side pane — mandatory, at every step.** Each of steps 0–12 gets two `mcp__hga__step` calls:
-`in_progress` **in the same message as the step's first action**, and `done` (one line of evidence), `skipped`
-(reason) or `not_applicable` (the `Risk:` line) with its last action. Parameters: `issue` = `owner/repo#n` (the
-main issue), `step`, `verb` = the claim verb. The first call is step
-0's `in_progress` with `started_at` = the `HGA now` timestamp. The pane is the maintainer's live view; a step
-completed later (e.g. a live test after merge) still gets its `done`. **Gate:** before each showing of the table,
-compare the pane's `N/13 done` with it and make the missing calls first; **the report does not go out until the
-pane shows steps 0–11.**
+### Portable runs
 
-**Without `mcp__hga__step`, stop at step 0, before the claim.** The tool is the only enforcement of the machine
-checks and of the closed checklist, and the metrics record is made from its state file: a run without it has no
-gates and no record. If the session has no `mcp__hga__step` (a deferred tool counts — load it first), do not
-claim, set no status and create no worktree: tell the user that the step gates and the metrics record are
-unavailable in this session because the panes' hooks module did not load, that they can check it with
-`/issue-pane` (it responds when the module is loaded) or by looking for `mcp__hga__step` in the session's tools,
-and stop.
+Before claiming, run `HGA run-start OWNER/REPO N --verb implement` once. It opens step 0. Keep the returned
+`run` ID and `revision`. To resume, use `HGA run-list OWNER/REPO N` and `HGA run-show OWNER/REPO N --run ID`.
+Select the exact run, never guess from recency. Omit `--rev` on run-show for current state. With it you inspect
+history. Use `--projection` for the checklist without machine records.
+
+In this mode every pane instruction means the following CLI transition. Open each step with `in_progress`.
+Report its result with a short, non-secret evidence line or reason. Read back the checklist before reporting.
+Use the same commands in the references with the same run options.
+
+```text
+HGA step OWNER/REPO N --run ID --rev R --step 0 --state done --evidence "repo and issue checked"
+HGA step OWNER/REPO N --run ID --rev R --step 5 --state in_progress
+HGA gate OWNER/REPO N --run ID --rev R --worktree DIR -- COMMAND
+HGA evidence OWNER/REPO N --run ID --rev R --step 5 --worktree DIR
+HGA step OWNER/REPO N --run ID --rev R --step 5 --state done --evidence "tests passed on HEAD"
+HGA evidence OWNER/REPO N --run ID --rev R --step 7 --worktree DIR --pr PR
+```
+
+Replace R each time with the latest observed revision. Pass `--run ID --rev R` to **every** step, gate,
+evidence, done-review, review-wait (include `--issue N`), metrics-start and metrics-record command.
+Without both selectors the old commands address Claude files. Each saved result advances the revision,
+including failed checks. Read run-show after any error. If there was a conflict, reconcile the other writer's
+change and inspect any side effects before retrying. Reopening step 5 clears its gate runs. Recheck the
+new head after fixes. Never pass tokens in command arguments. Keep state outside the checkout.
+
+The local SQLite store in `$HGA_STATE_DIR` (default `~/.hga/state`) holds one immutable snapshot per revision
+including evidence, command lines and paths. Keep this directory private. Metrics are separate exports with
+the run ID in their filenames. Without transcripts, token and active-time figures stay unknown.
+Claude users can view a snapshot with `/issue-pane OWNER/REPO#N ID`. Repeat to refresh, or use
+`/issue-pane clear` to return to the session. A missing pane does not affect a portable run.
+
+### Claude step tool
+
+For an existing Claude run keep using `mcp__hga__step` for each step's `in_progress` and final state.
+Supply the issue, verb, step, state and evidence. Use the step 0 timestamp as `started_at`. Compare the
+pane's checklist to the report. If the tool disappears, recover that session before writing again.
+Do not start a parallel checklist to bypass a missing gate.
 
 ## Risk class — which gates apply
 
@@ -171,8 +207,8 @@ and report say "not applicable (low)" or "(quick)". Step 4 precedes the class: i
 ## 0. Start
 
 1. `HGA now` — note it: time and tokens are measured from it. Pane: step 0 `in_progress` with this `started_at`.
-   No `mcp__hga__step` in the session: stop here, as "Side pane" says.
-2. `HGA config --repo <owner/repo>`. Check that the `code-review` skill is in the session's skill list (step 8 needs it); if not,
+   In portable mode use run-start instead. If neither writer works, stop before the claim.
+2. `HGA config --repo <owner/repo>`. For full workflow mode check that the `code-review` skill is in the session's skill list (step 8 needs it); if not,
    stop before the claim and tell the user (`claude update`, new session). Do not substitute another review.
 3. `HGA repo-check <owner/repo>`. Starting in a worktree is fine. On a mismatch (exit 4), do not claim: tell the
    user to restart from the checkout the script names.
@@ -201,7 +237,7 @@ read-back. `Verdict: later` on a resumed run: withdraw as below and stop.
 
 **Without Slack:** read `${CLAUDE_SKILL_DIR}/references/claim-github.md` when `slack` is `null`.
 
-**Run marker** (needs step 0's pane call): `HGA metrics-start <owner/repo> <n>`
+**Run marker** (needs step 0): `HGA metrics-start <owner/repo> <n>`
 prints the marker's path; commit only that file:
 
 ```bash
@@ -229,7 +265,7 @@ git -C ../<repo>-<n> branch --unset-upstream   # so a plain push does not go to 
 HGA evidence <owner/repo> <n> --step 3 --worktree ../<repo>-<n>   # machine check, before step 3's done
 ```
 
-Branch prefix: `fix/` / `feat/` / `perf/`. Run the repo's install step in the worktree.
+Follow the host's branch prefix and worktree location. Defaults are `fix/`, `feat/` and `perf/`. Run the repo's install step in the worktree.
 
 ## 4. Decisions
 
@@ -266,9 +302,12 @@ by **the same mechanism** fits if tested, everything else is a follow-up. With a
 
 - Commit: `fix(#<n>): <summary in the configured language>`; the body explains the mechanism, ends with
   `Ref #<n>`. The closing keyword goes only into the PR description.
-- `git push -u origin <branch>`, then
-  `gh pr create --repo <owner/repo> --head <branch> --base <default-branch> --title "<title>" --body-file <file>`.
-  Every `gh pr` / `gh issue` call names `--repo`: in a fork clone gh's default repository can be the parent, and
+- `git push -u origin <branch>`, then create the PR for your workflow.
+  - Codex and other portable runs (`--run`) use
+    `gh pr create --draft --repo <owner/repo> --head <branch> --base <default-branch> --title "<title>" --body-file <file>`.
+  - The Claude pane workflow uses
+    `gh pr create --repo <owner/repo> --head <branch> --base <default-branch> --title "<title>" --body-file <file>`.
+- Every `gh pr` / `gh issue` call names `--repo`: in a fork clone gh's default repository can be the parent, and
   the PR — with its `Closes #<n>` — would open there. Write the body to the scratchpad and pass it with
   `--body-file` (a heredoc breaks on the first apostrophe). Sections:
   1. `Closes #<n>` (one per issue). For a non-default base or a deliberately partial PR, `Ref #<n>` (and say
@@ -282,11 +321,16 @@ by **the same mechanism** fits if tested, everything else is a follow-up. With a
   7. **Review** — filled in after step 8: round · commit · fix; or the maintainer's closing with the follow-up link
   8. **Not part of this PR (follow-up)** — the follow-up issues' links (7a)
   9. **Risk** — step 5's `Risk:` line; for **high**, read `${CLAUDE_SKILL_DIR}/references/high-risk.md`
-- **Read the link back:** `gh pr view <pr> --repo <owner/repo> --json closingIssuesReferences` lists the issue (with
-  `labels.closing`: nothing). Fix the body and re-read if wrong.
+- **Read back the PR** with `gh pr view <pr> --repo <owner/repo> --json isDraft,closingIssuesReferences`.
+  Check the issue link against the rules above. Fix the body and re-read if wrong.
+  Portable runs require `isDraft` to be true. If missing or false, report the blocked handoff.
+  Leave an existing ready PR in its current state.
 - **Machine check:** `HGA evidence <owner/repo> <n> --step 7 --worktree ../<repo>-<n> --pr <pr>`, with `--partial`
   for a deliberately partial PR (then, as with `labels.closing` or a non-default base, it checks for `Ref #<n>`
   and no closing). Its recorded head is what step 8 compares against.
+
+On Codex, include `--run ID --rev R` in the evidence command as shown in the portable workflow.
+After the check passes, record step 7 as done, show the open checklist and stop here.
 
 ## 7a. Follow-up issues — as GitHub issues, tracked
 

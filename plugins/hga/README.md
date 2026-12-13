@@ -81,9 +81,8 @@ while an intent is running.
 
 > The panes are experimental: they are built on Claude Code's mod API (early access, it may change from release to
 > release), and [versioning](#versioning-and-stability) does not cover them. Checked
-> with Claude Code 2.1.325 and 2.1.309 (desktop app) and 2.1.314 (CLI), see [Compatibility](#compatibility). The skills work
-> without the panes, except [`/hga:issue`](skills/issue/SKILL.md): it needs the panes' hooks module (its
-> `mcp__hga__step` tool) and stops at step 0 without it.
+> with Claude Code 2.1.325 and 2.1.309 (desktop app) and 2.1.314 (CLI), see [Compatibility](#compatibility). The [portable issue checklist](skills/issue/SKILL.md#portable-runs)
+> works without a pane.
 
 ## Install
 
@@ -138,7 +137,11 @@ plugin marketplace upgrade hga-plugins`, then `codex plugin add hga@hga-plugins`
 for each command the skills run unless its sandbox or approval settings allow it; decisions come as its question
 tool in Plan mode, otherwise as numbered options in text, and the skill waits for the answer.
 
-**Claude Code only:** `/hga:issue`, `/hga:dashboard`, the panes and the progress band, and `/hga:triage`'s
+On this branch, use `$hga:issue <issue URL>` for the [portable workflow](skills/issue/SKILL.md#portable-runs)
+through a draft PR. It stores private checklist and evidence snapshots in `~/.hga/state/issues.sqlite3`.
+Use a version containing this change. The stable 1.5.0 package predates it.
+
+**Claude Code only:** `/hga:dashboard`, the panes and the progress band, and `/hga:triage`'s
 parallel launch (branch D). Under Codex a request that reaches one gets a one-line answer with the command to run
 in Claude Code, and nothing starts halfway.
 
@@ -152,10 +155,10 @@ instead. **not available**: the feature does not run there. **not tested**: nobo
 |---|---|---|---|---|
 | Install from the marketplace, skills listed | works | works | works | works |
 | [`/hga:init`](skills/init/SKILL.md) | works | works | not tested | works |
-| [`/hga:intent`](skills/intent/SKILL.md) | works | works | not tested | works — the fast lane stops at the issue: its `/hga:issue` step runs only under Claude Code |
+| [`/hga:intent`](skills/intent/SKILL.md) | works | works | not tested | works through issue creation, portable handoff on this branch |
 | [`/hga:new-issue`](skills/new-issue/SKILL.md) | works | works | not tested | works |
 | [`/hga:triage`](skills/triage/SKILL.md) branches A–C | works | works | not tested | works — branches A and B measured, C not tested |
-| [`/hga:issue`](skills/issue/SKILL.md) | works | works | not tested | not available — answers with the Claude Code command |
+| [`/hga:issue`](skills/issue/SKILL.md) | works | works | not tested | portable helper through draft PR on this branch |
 | [`/hga:knowledge`](skills/knowledge/SKILL.md) | works | works | not tested | works |
 | [`/hga:app-review`](skills/app-review/SKILL.md) | not tested — `claude -p` did not start (expired login) | works | not tested | works — analyzers not installed, so their checks are not assessed |
 | [Panes and progress band](#the-panes) (`/hga:issue` needs their hooks module) | not tested — the `mcp__hga__*` tools load, the display was not checked | works | not tested — the `mcp__hga__*` tools load, the display was not checked | not available — the skills go on without them |
@@ -207,7 +210,7 @@ a major version.
 **Experimental, not covered:** the `/hga:app-review` report format (`skills/app-review/assets/report.schema.json`,
 versioned by its `schema` field) and its check catalog (`checks.json`) in their first release; the [panes](#the-panes), the progress band and anything else built on Claude Code's
 mod API. They may break or change with a Claude Code release, whatever this plugin's version; the skills work
-without them, except `/hga:issue`, which stops at step 0 when the panes' hooks module is not loaded.
+without them using the portable issue commands.
 
 **A breaking change brings** a major version, a migration note in its release PR and the release notes, and a
 `/hga:init check` (doctor) that detects the old format and offers the migration — for the configuration files,
@@ -448,9 +451,9 @@ report problems as issues.
 
 **Experimental.** The panes and the progress band run on Claude Code's mod API, which is in early access: a Claude
 Code release can change or break them regardless of this plugin's version, and they are not covered by its
-[versioning](#versioning-and-stability). The skills work without them, except [`/hga:issue`](skills/issue/SKILL.md): its
-step gates and metrics record live in the issue pane's `mcp__hga__step` tool, so without the hooks module it
-stops at step 0, before the claim.
+[versioning](#versioning-and-stability). The portable checklist also works without the module.
+Use `/issue-pane owner/repo#number run-id` to read a snapshot in Claude Code. Repeat to refresh.
+The legacy step tool still operates on its own files. `/issue-pane clear` returns to that view.
 
 ### Issue pane
 

@@ -25,9 +25,9 @@ claude plugin install hga@hga-plugins
 Start Claude Code and run `/hga:init quick`. It sets up a local knowledge base with the defaults (status labels,
 GitHub comments, local review) after at most two questions. Run `/hga:init` later to change any of it.
 
-**On Codex** the planning chain installs from the same branch, but this guide's implementation run (step 3) does
-not: `/hga:issue`, `/hga:dashboard`, the panes and the progress band, and triage's parallel launch run only under
-Claude Code.
+**On Codex** use the planning chain and app review. On a build with portable runs, use
+`$hga:issue <issue URL>` to reach a draft PR without a pane. See [Portable runs](../plugins/hga/skills/issue/SKILL.md#portable-runs).
+The dashboard, live panes and parallel triage launch still require Claude Code.
 
 ```
 codex plugin marketplace add hgahub/hga-plugins --ref stable

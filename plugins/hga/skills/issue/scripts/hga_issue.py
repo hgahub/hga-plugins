@@ -3,6 +3,14 @@ measurement, bot review requests and waiting, dependencies and triage.
 
 Subcommands (GitHub calls go through the `gh` CLI; standard library only):
 
+  run-start <owner/repo> <n> [--verb implement]
+  run-list <owner/repo> <n>
+  run-show <owner/repo> <n> --run ID [--rev N] [--projection]
+  step <owner/repo> <n> --run ID --rev N --step 0..12 --state STATE [--evidence TEXT]
+      Portable checklist and revision history under $HGA_STATE_DIR or ~/.hga/state. Pass --run ID --rev N
+      to gate, evidence, done-review, review-wait (with --issue) and metrics-start/record for this run.
+      Every saved update advances the revision. Read run-show after any interruption or conflict.
+      Without these options the existing Claude pane files are used.
   config [--repo <owner/repo>]
       The merged configuration as JSON: defaults < team (`<knowledge_dir>/hga.config.json`) < user
       (`~/.claude/hga/config.json`). The knowledge base is $HGA_KNOWLEDGE_DIR, else the project's `knowledge_dir`
@@ -143,7 +151,8 @@ Subcommands (GitHub calls go through the `gh` CLI; standard library only):
       `repos.<owner/repo>.gate` list has such a run (a missing one is named). 7 (--worktree, --pr): the PR is open, its
       head is the worktree's HEAD, and it closes the issue — or, with `labels.closing`, --partial or a base other
       than the default branch, its description says `Ref #n` and it does not close it (`labels.closing`: closes
-      nothing). 8 (--pr): the PR's head is the step-7 record's or the latest review's, its CI checks finished
+      nothing). Portable step 7 also requires a confirmed draft PR.
+      8 (--pr): the PR's head is the step-7 record's or the latest review's, its CI checks finished
       with success, skipped or neutral (no check at all is allowed and says "no CI", not a pass), the done review
       (done-review) judged that head DONE or the maintainer accepted its NOT DONE, and with a bot provider and a standard (not small: the quick track) or
       high class a clean review of the head is recorded (review-wait) — or, with --closed-with, the follow-up issue of the maintainer's
@@ -1416,6 +1425,12 @@ def run_marker(state: dict, repo: str, num: int, sessions: list[str]) -> dict:
 
 def _load_run(a) -> tuple[dict, Path, list[str]] | None:
     """The pane's state file, the knowledge base and the sessions — shared by metrics-start and -record."""
+    run = getattr(a, "portable", None)
+    if run:
+        kdir = Path(cfg()["knowledge_dir"])
+        if not kdir.is_dir():
+            raise RuntimeError(f"no knowledge base at {kdir}")
+        return dict(run.state, run_id=run.run), kdir, list(a.session or [])
     path = state_file(a.repo, a.num)
     try:
         state = json.loads(path.read_text(encoding="utf-8"))
@@ -1442,7 +1457,9 @@ def record_path(kdir: Path, repo: str, num: int, state: dict) -> Path:
     start_utc = _ms(state.get("startedAt"))
     if start_utc is None:
         raise SystemExit("the state file has no startedAt")
-    return kdir / "metrics" / owner.lower() / name.lower() / f"{num}-{start_utc.astimezone(timezone.utc):%Y%m%dT%H%M%SZ}.json"
+    run_id = state.get("run_id")
+    suffix = f"-{run_id}" if isinstance(run_id, str) and re.fullmatch("[a-f0-9]{32}", run_id) else ""
+    return kdir / "metrics" / owner.lower() / name.lower() / f"{num}-{start_utc.astimezone(timezone.utc):%Y%m%dT%H%M%SZ}{suffix}.json"
 
 
 def _write_json(out: Path, data: dict) -> None:
@@ -1477,8 +1494,11 @@ def cmd_metrics_record(a) -> int:
     steps = state.get("steps") or []
     report = steps[12] if len(steps) > 12 and isinstance(steps[12], dict) else {}
     end = parse_ts(a.until) if a.until else _ms(report.get("endedAt")) or datetime.now(local_tz())
+    portable = getattr(a, "portable", None)
+    rounds = ((portable.evidence.get("done_review") or {}).get("rounds") if portable else
+              done_review_rounds(a.repo, a.num, state.get("startedAt")))
     rec = metrics_record(state, a.repo, a.num, sessions, end, a.difficulty, a.review_rounds, a.pause_min, a.risk,
-                         a.size, a.effort, done_review_rounds(a.repo, a.num, state.get("startedAt")))
+                         a.size, a.effort, rounds)
     if rec["closure"] == "report_sent":
         still = ", ".join(map(str, open_steps(rec["steps"])))
         print(f"warning: step 12 is done with step(s) {still} still open: closure report_sent", file=sys.stderr)
@@ -2782,10 +2802,10 @@ def cmd_gate(a) -> int:
         code = 128 - code
     # After the run: a file the gate itself writes (a report, a cache git does not ignore) is part of what step 5 sees.
     tree = worktree_tree(a.worktree)
-    data = load_evidence(a.repo, a.num)
+    data = command_evidence(a, a.num)
     data["gates"].append({"command": shlex.join(command), "exit": code, "started": started, "ended": _stamp(),
                           "head": head, "tree": tree})
-    path = save_evidence(a.repo, a.num, data)
+    path = record_evidence(a, a.num, data)
     print(f"gate: exit {code} · HEAD {head[:7]} · recorded in {path}", file=sys.stderr)
     return code
 
@@ -2839,7 +2859,7 @@ def worktree_facts(repo: str, wt: str) -> list[dict]:
     return facts
 
 
-def gate_facts(data: dict, wt: str, required: list[str] | None = None) -> list[dict]:
+def gate_facts(data: dict, wt: str, required: list[str] | None = None, snapshot: dict | None = None) -> list[dict]:
     """Every gate command's latest run on the worktree's HEAD and its current content has exit 0 (a gate may be
     several commands), and each required command (the repository's `gate` list) has such a run. A change after the
     run (a fix, a new file) needs a new run."""
@@ -2847,6 +2867,11 @@ def gate_facts(data: dict, wt: str, required: list[str] | None = None) -> list[d
     if head is None:
         return [fact("gate_passed_on_head", False, f"not a git checkout: {wt}")]
     tree = worktree_tree(wt)
+    if snapshot is not None:
+        # Bind the evidence to the exact bytes used for matching the gates, even if a writer races us.
+        snapshot.update(head=head, tree=tree)
+        if tree is None:
+            return [fact("gate_passed_on_head", False, "cannot fingerprint the current checkout")]
     gates = data["gates"]
     latest: dict[str, dict] = {}
     for g in gates:
@@ -2877,13 +2902,14 @@ def pr_view(repo: str, pr: int) -> dict:
     def by_rest() -> dict:
         x = rest(f"repos/{repo}/pulls/{pr}") or {}
         state = "MERGED" if x.get("merged") or x.get("merged_at") else (x.get("state") or "").upper()
-        return {"number": x.get("number"), "state": state, "headRefOid": (x.get("head") or {}).get("sha"),
+        return {"number": x.get("number"), "state": state, "isDraft": x.get("draft"),
+                "headRefOid": (x.get("head") or {}).get("sha"),
                 "baseRefName": (x.get("base") or {}).get("ref"), "body": x.get("body") or "",
                 "closingIssuesReferences": closing_references(x.get("body") or "")}
 
     return via_rest(
         lambda: json.loads(gh("pr", "view", str(pr), "--repo", repo, "--json",
-                              "number,state,headRefOid,baseRefName,body,closingIssuesReferences")),
+                              "number,state,isDraft,headRefOid,baseRefName,body,closingIssuesReferences")),
         by_rest,
     )
 
@@ -3211,9 +3237,9 @@ def cmd_done_review(a) -> int:
               file=sys.stderr)
         return 4
     head = head.lower()
-    data = load_evidence(a.repo, a.num)
+    data = command_evidence(a, a.num)
     prev = data.get("done_review") if isinstance(data.get("done_review"), dict) else {}
-    run = current_run(a.repo, a.num)
+    run = a.portable.state["startedAt"] if getattr(a, "portable", None) else current_run(a.repo, a.num)
     same = prev.get("pr") == a.pr and (prev.get("run") == run)
     rounds = prev.get("rounds") if same and isinstance(prev.get("rounds"), int) else 0
     # The maintainer accepts a verdict already recorded for this PR: no new review, no new round, and the reviewed
@@ -3272,7 +3298,7 @@ def cmd_done_review(a) -> int:
         rec = dict(result, head=head, pr=a.pr, rounds=rounds + 1, accepted_by_maintainer=False, run=run, at=_stamp())
     data["done_review"] = rec
     data["steps"].pop("8", None)  # a previous passing gate cannot outlive its review
-    path = save_evidence(a.repo, a.num, data)
+    path = record_evidence(a, a.num, data)
     print(f"Done review: {rec['verdict']} · {rec['head'][:7]} · round {rec['rounds']}" + outstanding(rec)
           + (" · malformed: " + ", ".join(rec["errors"]) if not rec["well_formed"] else "")
           + (f" · accepted by the maintainer for {head[:7]} (exception)" if acceptance_only else "")
@@ -3309,16 +3335,21 @@ def cmd_evidence(a) -> int:
     if missing:
         print(f"evidence: step {a.step} needs {' and '.join(missing)}", file=sys.stderr)
         return EX_USAGE
-    data = load_evidence(a.repo, a.num)
+    data = command_evidence(a, a.num)
     extra: dict = {}
     try:
         if a.step == 3:
             facts = worktree_facts(a.repo, a.worktree)
         elif a.step == 5:
-            facts = gate_facts(data, a.worktree, gate_commands(cfg(), a.repo))
+            facts = gate_facts(data, a.worktree, gate_commands(cfg(), a.repo),
+                               extra if getattr(a, "portable", None) else None)
         elif a.step == 7:
             view = pr_view(a.repo, a.pr)
             facts = pr_facts(a.repo, a.num, a.pr, a.worktree, view, a.partial)
+            if getattr(a, "portable", None):
+                draft = view.get("isDraft")
+                facts.append(fact("pr_draft", draft is True,
+                                  f"PR #{a.pr} isDraft={draft!r} (portable handoff requires True)"))
             extra = {"pr": a.pr, "head": view.get("headRefOid"), **({"partial": True} if a.partial else {})}
         elif a.step == 8:
             view = pr_view(a.repo, a.pr)
@@ -3331,9 +3362,15 @@ def cmd_evidence(a) -> int:
         facts = [fact("read", False, str(e) or type(e).__name__)]
     ok = all(f["ok"] for f in facts)
     entry = {"ok": ok, "at": _stamp(), "facts": facts, **extra}
+    if getattr(a, "portable", None):
+        entry.update(run=a.portable.run, revision=a.portable.revision + 1)
+        if a.step in (3, 5, 7):
+            entry["worktree"] = str(Path(a.worktree).resolve())
+        if a.step == 3:
+            entry["head"] = git(a.worktree, "rev-parse", "HEAD")
     entry["digest"] = evidence_digest(data["issue"], a.step, entry)
     data["steps"][str(a.step)] = entry
-    path = save_evidence(a.repo, a.num, data)
+    path = record_evidence(a, a.num, data)
     for f in facts:
         print(f"{'ok' if f['ok'] else 'FAILED':<6} {f['name']} · {f['detail']}")
     result = "every fact passed" if ok else "a fact FAILED — fix the cause, then run evidence again"
@@ -3690,9 +3727,9 @@ def record_review(a, provider: str, view: dict) -> None:
         print("note: the review is not recorded: the PR closes no issue of this repository (pass --issue <n>)",
               file=sys.stderr)
     for n in issues:
-        data = load_evidence(a.repo, n)
+        data = command_evidence(a, n)
         data["reviews"].append({"provider": provider, "head": head, "result": "clean", "at": _stamp()})
-        print(f"Recorded: the clean {provider} review of {head[:7]} in {save_evidence(a.repo, n, data)}")
+        print(f"Recorded: the clean {provider} review of {head[:7]} in {record_evidence(a, n, data)}")
 
 
 def cmd_review_wait(a) -> int:
@@ -3981,6 +4018,121 @@ def cmd_next(a) -> int:
 # --- entry point -------------------------------------------------------------------------------
 
 
+# Portable runs use explicit IDs. No implicit "current issue" or shared state file.
+def portable_command(a):
+    import sqlite3
+    from issue_state import Run, runs
+
+    try:
+        if a.cmd == "run-start":
+            run = Run.start(a.repo, a.num, a.verb, len(STEP_NAMES), EVIDENCE_SCHEMA)
+            print(json.dumps(run.snapshot()))
+            return 0
+        if a.cmd == "run-list":
+            print(json.dumps(runs(a.repo, a.num)))
+            return 0
+        if a.cmd == "run-show":
+            run = Run.read(a.repo, a.num, a.run, a.rev)
+            snapshot = run.snapshot()
+            snapshot["closure"] = closure(run.state["steps"])
+            snapshot["open"] = open_steps(run.state["steps"])
+            if a.projection:
+                del snapshot["evidence"]
+            print(json.dumps(snapshot, ensure_ascii=False))
+            return 0
+        num = a.issue if a.cmd == "review-wait" else a.num
+        if not (a.run and a.rev and num):
+            raise RuntimeError("supply --run and --rev together (review-wait also needs --issue)")
+        run = Run.read(a.repo, num, a.run)
+        if a.rev != run.revision:
+            raise RuntimeError(f"stale revision: current revision {run.revision}, read run-show")
+        a.portable = run
+        if a.cmd == "step":
+            return portable_step(a, run)
+        return PORTABLE_HANDLERS[a.cmd](a)
+    except (sqlite3.Error, OSError, ValueError, KeyError) as e:
+        raise RuntimeError(f"portable run unavailable: {e}") from e
+
+
+def verify_step(run, step):
+    data = run.evidence
+    entry = data["steps"].get(str(step), {})
+    facts = entry.get("facts")
+    if (entry.get("run") != run.run or entry.get("digest") != evidence_digest(data["issue"], step, entry)
+            or entry.get("ok") is not True or not facts or not all(f.get("ok") is True for f in facts)):
+        raise RuntimeError(f"step {step} needs fresh passing evidence for this run")
+    if step == 7 and not any(f.get("name") == "pr_draft" for f in facts):
+        raise RuntimeError("no draft confirmation: repeat step 7 evidence")
+    if step == 8 and not any(f.get("name") == "done_review" and f.get("completion") == "verified" for f in facts):
+        raise RuntimeError("no verified criterion decisions: record a maintainer exception as skipped")
+    if step in (3, 5, 7):
+        wt = entry["worktree"]
+        if git(wt, "rev-parse", "HEAD") != entry["head"] or (
+                step == 5 and (not entry["tree"] or worktree_tree(wt) != entry["tree"])):
+            raise RuntimeError("checkout changed: repeat evidence")
+
+
+def portable_step(a, run):
+    steps = run.state["steps"]
+    n, state = a.step, a.state
+    prev = steps[n] or {}
+    now = time.time_ns() // 1_000_000
+    text = " ".join(a.evidence.split())
+    if not text and prev.get("state") == state:
+        text = prev.get("evidence", "")
+    if state != "in_progress" and not text:
+        raise RuntimeError("provide evidence or the reason for skipping")
+    if state == "not_applicable" and n not in (4, 6, 11):
+        raise RuntimeError(f"step {n} applies to every track")
+    if state == "done" and n == 12 and open_steps(steps):
+        raise RuntimeError(f"still open: {open_steps(steps)}")
+    if state == "done" and n in EVIDENCE_STEPS:
+        verify_step(run, n)
+    if state == "in_progress" and prev.get("state") != state:
+        run.evidence["steps"].pop(str(n), None)
+        if n == 5:
+            run.evidence["gates"] = []
+    step = dict(state=state, evidence=text, startedAt=prev.get("startedAt", now))
+    if state != "in_progress":
+        step["endedAt"] = prev.get("endedAt", now)
+    steps[n] = step
+    if n < 12 and prev != step:
+        steps[12] = None
+    run.commit()
+    print(json.dumps(dict(run=run.run, revision=run.revision, step=n, state=state,
+                          open=open_steps(steps), closure=closure(steps))))
+    return 0
+
+
+def command_evidence(a, num):
+    run = getattr(a, "portable", None)
+    return run.evidence if run else load_evidence(a.repo, num)
+
+
+def record_evidence(a, num, data):
+    run = getattr(a, "portable", None)
+    if not run:
+        return save_evidence(a.repo, num, data)
+    # A new gate or verdict invalidates the previous check. Refreshing a fact requires a new step report.
+    n = a.step if a.cmd == "evidence" else (5 if a.cmd == "gate" else 8)
+    if a.cmd != "evidence":
+        data["steps"].pop(str(n), None)
+    steps = run.state["steps"]
+    if (steps[n] or {}).get("state") in CLOSED_STATES:
+        steps[n] = dict(state="in_progress", evidence="", startedAt=steps[n]["startedAt"])
+    if n == 7:
+        data["steps"].pop("8", None)
+        steps[8] = None
+    steps[12] = None
+    return run.commit()
+
+
+PORTABLE_HANDLERS = {
+    "gate": cmd_gate, "evidence": cmd_evidence, "done-review": cmd_done_review,
+    "review-wait": cmd_review_wait, "metrics-start": cmd_metrics_start, "metrics-record": cmd_metrics_record,
+}
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -4122,6 +4274,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("repo")
     p.add_argument("--project")
     p.add_argument("--json", action="store_true", help="machine output (the hga plugin's triage panel)")
+    for name in ("run-start", "run-list", "run-show", "step"):
+        p = sub.add_parser(name)
+        p.add_argument("repo")
+        p.add_argument("num", type=int)
+        if name == "run-start":
+            p.add_argument("--verb", default="implement")
+        if name == "run-show":
+            p.add_argument("--projection", action="store_true", help="omit raw machine evidence")
+        if name == "step":
+            p.add_argument("--step", type=int, choices=range(len(STEP_NAMES)), required=True)
+            p.add_argument("--state", choices=("in_progress", *CLOSED_STATES), required=True)
+            p.add_argument("--evidence", default="")
+    for name in (*PORTABLE_HANDLERS, "step", "run-show"):
+        p = sub.choices[name]
+        p.add_argument("--run", required=name in ("step", "run-show"))
+        p.add_argument("--rev", type=int, required=name == "step")
     given = list(sys.argv[1:] if argv is None else argv)
     # The gate's command is everything after `--`: argparse would read its options as the gate's own.
     command = None
@@ -4142,6 +4310,9 @@ def main(argv: list[str] | None = None) -> int:
     global CFG
     CFG = repo_config(load_config(), repo) if repo and "/" in repo else {}
     try:
+        if (a.cmd in ("run-start", "run-list", "run-show", "step")
+                or getattr(a, "run", None) is not None or getattr(a, "rev", None) is not None):
+            return portable_command(a)
         if a.cmd == "config":
             print(json.dumps(cfg(), ensure_ascii=False, indent=2))
             for problem in config_problems(load_config()):  # the files' problems, named where they are
@@ -4164,8 +4335,7 @@ def main(argv: list[str] | None = None) -> int:
             "repo-check": cmd_repo_check,
             "elapsed": cmd_elapsed,
             "tokens": cmd_tokens,
-            "metrics-start": cmd_metrics_start,
-            "metrics-record": cmd_metrics_record,
+            **PORTABLE_HANDLERS,
             "metrics": cmd_metrics,
             "usage": cmd_usage,
             "status": cmd_status,
@@ -4173,12 +4343,8 @@ def main(argv: list[str] | None = None) -> int:
             "track": cmd_track,
             "meta": cmd_meta,
             "review-request": cmd_review_request,
-            "review-wait": cmd_review_wait,
             "claim-check": cmd_claim_check,
             "risk": cmd_risk,
-            "gate": cmd_gate,
-            "evidence": cmd_evidence,
-            "done-review": cmd_done_review,
             "deps": cmd_deps,
             "block": cmd_block,
             "triage-state": cmd_triage_state,

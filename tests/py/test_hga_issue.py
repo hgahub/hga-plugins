@@ -542,12 +542,13 @@ def test_init_templates_write_the_configuration_schema(hga):
     assert '`{"schema": 1, "language": …, "timezone": …}`' in skill  # quick's team file
 
 
-def test_issue_skill_has_no_path_without_the_step_tool():
-    # #88: without mcp__hga__step there is no evidence gate, no closure rule and no metrics record
+def test_issue_skill_requires_a_writer_even_without_the_step_tool():
+    # Both paths require evidence and a persisted checklist.
     skill = (SCRIPTS / "issue" / "SKILL.md").read_text(encoding="utf-8")
     assert "Without the tool, skip the pane" not in skill
     assert "only with `mcp__hga__step`" not in skill
-    assert "**Without `mcp__hga__step`, stop at step 0, before the claim.**" in skill
+    assert "HGA run-start" in skill and "HGA run-show" in skill and "--run ID --rev R" in skill
+    assert "If neither writer works, stop before the claim" in skill
 
 
 def test_issue_skill_references_resolve():
@@ -2571,6 +2572,12 @@ def test_rest_fallback_meta(hga, monkeypatch, capsys):
     assert "Type: Bug · Priority: n/a · Effort: n/a" in out
     assert "issue fields need GitHub GraphQL" in err and "--priority not set" in err
     assert any(c[:3] == ("api", "-X", "PATCH") for c in gh.calls)
+
+
+@pytest.mark.parametrize("draft", [True, False])
+def test_rest_fallback_pr_view_preserves_draft(hga, monkeypatch, draft):
+    FakeRest(hga, monkeypatch, pulls={9: {"number": 9, "state": "open", "draft": draft}})
+    assert hga.pr_view("acme/web-app", 9)["isDraft"] is draft
 
 
 def test_rest_fallback_pr_view_and_closing_references(hga, monkeypatch):

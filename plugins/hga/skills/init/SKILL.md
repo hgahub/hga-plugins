@@ -50,9 +50,9 @@ The same files run under Claude Code and Codex; nothing here is copied per host.
   it as `$hga:<name> …` (the `$` skill picker), or as plain text: "use hga:<name> …". `hga:init` and
   `hga:dashboard` start only by the user's own command: never load them or follow their SKILL.md yourself;
   give the user the command instead (`/hga:init …`; Codex: `$hga:init …`).
-- **Claude Code only:** `/hga:issue`, `/hga:dashboard`, the panes and the band (the `mcp__hga__*` tools) and
+- **Claude Code only:** `/hga:dashboard`, the panes and the band (the `mcp__hga__*` tools) and
   triage branch D. On another host, where this skill reaches one, say in one line that it runs only under Claude
-  Code and give the command to run there (for example `/hga:issue <issue URL>`), then go on with the rest or stop
+  Code and give the command to run there (for example `/hga:dashboard`), then go on with the rest or stop
   where the step ends — never start it halfway.
 
 ## 1. Prerequisites
@@ -60,8 +60,7 @@ The same files run under Claude Code and Codex; nothing here is copied per host.
 Run `HGA doctor` and show its table. Before the first setup, the knowledge base and the configuration rows say
 "not set up yet — run /hga:init": that is expected, steps 2–4 create them. Required: Python 3.9+, git, `gh` logged in with the `repo` scope,
 and, under Claude Code, the `code-review` skill — every PR's review runs it, whatever `review.provider` is
-(`/hga:issue` step 8). On another host the issue workflow does not run, so its row is `n/a · /hga:issue runs
-only under Claude Code` and does not block the setup.
+(`/hga:issue` step 8). On Codex the portable issue workflow stops at the draft PR. The Claude review skill is optional there.
 `doctor` cannot see skills: check this session's skill list yourself, and add the line to the table (`ok` or
 `MISSING · comes with Claude Code: claude update, then a new session`). Optional:
 `uv` (live tests of Python apps), the `project` scope (only with a project board: `gh auth refresh -s project`),

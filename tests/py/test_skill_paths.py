@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / "plugins" / "hga"
 PLANNING = ("init", "knowledge", "intent", "new-issue", "triage")
 # The skills that run on any host: the planning chain, and app-review (#120).
-HOST_NEUTRAL = PLANNING + ("app-review",)
+HOST_NEUTRAL = PLANNING + ("app-review", "issue")
 VAR = "${CLAUDE_PLUGIN_ROOT}"
 PATH = r"[A-Za-z0-9_./-]+"
 
@@ -71,7 +71,7 @@ def test_skill_text_is_host_neutral(skill):
     assert "runs only under Claude Code" in " ".join(body.split())
 
 
-@pytest.mark.parametrize("skill", ("issue", "dashboard"))
+@pytest.mark.parametrize("skill", ("dashboard",))
 def test_claude_only_skills_say_so(skill):
     assert "**Claude Code only.**" in text(skill).split("\n## ", 1)[0]
 
