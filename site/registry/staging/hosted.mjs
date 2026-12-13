@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as wait } from "node:timers/promises";
 import { session } from "./session.mjs";
-import { check } from "./check.mjs";
+import { check, verifyRecovery } from "./check.mjs";
 
 const name = "hga-registry-staging";
 const domain = "hga-posta";
@@ -28,7 +28,7 @@ const fields = [
 ];
 if (
   process.argv.length !== 3 ||
-  !["test", "lock"].includes(action) ||
+  !["test", "recover", "lock"].includes(action) ||
   !/^[a-f0-9]{32}$/.test(account) ||
   target.name !== name ||
   target.main !== "worker.mjs" ||
@@ -49,13 +49,16 @@ if (!info.isFile() || info.uid !== process.getuid() || info.mode & 0o077)
   throw Error("Check token ownership and permissions");
 const token = readFileSync(file, "utf8").trim();
 if (!token || /\s/.test(token)) throw Error("Invalid staging token file");
-async function api(path) {
+async function page(path) {
   const response = await fetch(
     "https://api.cloudflare.com/client/v4/accounts/" + account + "/workers/" + path,
     { headers: { Authorization: "Bearer " + token }, redirect: "error", signal: AbortSignal.timeout(15000) },
   );
   if (!response.ok) throw Error("Cloudflare readback failed: " + response.status);
-  return (await response.json()).result;
+  return response.json();
+}
+async function api(path) {
+  return (await page(path)).result;
 }
 if ((await api("subdomain")).subdomain !== domain) throw Error("Unexpected workers.dev account");
 const binary = execFileSync("wrangler", ["--version"], { encoding: "utf8" }).trim();
@@ -99,24 +102,94 @@ async function confirm(key, expected) {
   throw Error("Staging access readback failed");
 }
 
-const s = session();
-let deployed = false;
+async function objects() {
+  const namespaces = await api("durable_objects/namespaces?per_page=100");
+  const ns = namespaces.find((n) => n.script === name && n.class === "StagingRegistry" && n.use_sqlite);
+  if (!ns) throw Error("Missing staging SQLite namespace");
+  const items = [];
+  let cursor = "";
+  do {
+    const path = "durable_objects/namespaces/" + ns.id + "/objects?limit=100";
+    const { result, result_info } = await page(
+      path + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
+    );
+    items.push(...result);
+    if (result.length < 100) break;
+    const next = result_info?.cursor;
+    if (!next || next === cursor) throw Error("Incomplete staging object inventory");
+    cursor = next;
+  } while (cursor);
+  return items;
+}
+
+async function storedAfter(before) {
+  for (let i = 0; i < 10; i++) {
+    const added = (await objects()).filter((o) => o.hasStoredData === true && !before.has(o.id));
+    if (added.length === 1) return added[0].id;
+    if (added.length > 1) throw Error("Concurrent staging sessions");
+    await wait(2000);
+  }
+  throw Error("No newly populated staging object observed");
+}
+
+let active;
+async function start(s) {
+  active = s;
+  deploy(s.config);
+  const route = await api("scripts/" + name + "/subdomain");
+  if (!route.enabled || route.previews_enabled !== false) throw Error("Unexpected staging routing");
+  await confirm(s.stage, 200);
+}
+
+async function lock() {
+  deploy({});
+  await confirm(active?.stage ?? session().stage, 403);
+  active = undefined;
+  console.log("Staging locked");
+}
+
+async function recover() {
+  const initial = await objects();
+  if (initial.some((o) => o.hasStoredData !== false)) throw Error("Prior staging data still present");
+  const before = new Set(initial.map((o) => o.id));
+  const first = session(210000, 90000);
+  await start(first);
+  let withdrawn, original;
+  await check(send, first, async (id) => {
+    withdrawn = id;
+    original = await storedAfter(before);
+    before.add(original);
+    console.log("Original object contains stored data");
+  });
+  await lock();
+  const next = session(120000);
+  await start(next);
+  await verifyRecovery(send, first, next, withdrawn);
+  const replacement = await storedAfter(before);
+  console.log("Replacement object contains stored data");
+  await lock();
+  const deadline = Math.max(first.config.end, next.config.end);
+  await wait(Math.max(0, deadline - Date.now()));
+  for (let i = 0; i < 24; i++) {
+    const list = await objects();
+    if ([original, replacement].every((id) => list.some((o) => o.id === id && o.hasStoredData === false))) {
+      console.log("Both tracked objects changed from stored to empty after expiry");
+      return;
+    }
+    await wait(5000);
+  }
+  throw Error("Could not verify both storage deletions");
+}
+
 try {
   if (action === "test") {
-    deploy(s.config);
-    deployed = true;
-    const route = await api("scripts/" + name + "/subdomain");
-    if (!route.enabled || route.previews_enabled !== false) throw Error("Unexpected staging routing");
-    await confirm(s.stage, 200);
+    const s = session();
+    await start(s);
     await check(send, s);
-  }
+  } else if (action === "recover") await recover();
 } finally {
   try {
-    if (action === "lock" || deployed) {
-      deploy({});
-      await confirm(s.stage, 403);
-      console.log("Staging locked");
-    }
+    if (action === "lock" || active) await lock();
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }

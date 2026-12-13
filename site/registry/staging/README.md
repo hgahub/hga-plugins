@@ -16,6 +16,14 @@
 3. Run `node site/registry/staging/hosted.mjs test` once. Never run two sessions concurrently. Check the route readback, anonymous denials, synthetic lifecycle and final lock. Verify the dashboard shows a separate StagingRegistry namespace, no preview URLs, no invocation logging, and unchanged pilot version. Record the commit, UTC time, version IDs and status counts without keys or request contents. A dry run does not establish hosted isolation.
 4. If interrupted or a deploy times out, disable the staging workers.dev route immediately in the dashboard. For a known healthy build, run `node site/registry/staging/hosted.mjs lock` to install a closed session and verify denial. This command re-enables the protected workers.dev endpoint. Leave that endpoint disabled in the dashboard if a full network shutdown is required. Revoke the staging deployment token after the run and remove its local file.
 
+## Hosted recovery rehearsal
+
+After the first test has expired, run `node site/registry/staging/hosted.mjs recover` from the same reviewed checkout with a fresh staging token. Allow about six minutes. The command refuses to proceed if a previous object still has data. It exercises two short sessions with an intervening locked deployment. It rebuilds the same Worker with new secrets and a fresh object. It verifies that the previous keys fail, the directory starts empty, the withdrawn ID stays absent after a fresh approval, and the new publication can be withdrawn.
+
+The driver observes [Cloudflare object storage flags](https://developers.cloudflare.com/api/durable-objects/namespaces/objects/methods/list/) for both new IDs while populated. It locks ingress before waiting for expiry. Both IDs must then explicitly report `hasStoredData: false`. Missing objects, failed API calls and timeouts cannot pass. This measures active storage cleanup only. If the check times out, inspect the object list and alarm metrics before retrying. Do not manually clear data to make a test pass.
+
+The hosted procedure tests service recovery by rebuilding after a lock. It does not import old data into a reachable Worker or invoke Cloudflare PITR. Use the local snapshot rehearsal above for stale data isolation.
+
 ## Recovery and teardown
 
 Keep ingress disabled during incident handling. Never roll back an uploaded version with its historical secrets. Rebuild reviewed source with a new session and fresh keys. Never restore an old object in place or reuse its name. Re-seed only synthetic releases with fresh consent and moderation. Verify the old key fails, the withdrawn ID returns 404 and the directory starts empty. If a data restore is required for analysis, keep it offline. The local test backs up SQLite before withdrawal and reopens that backup under a new session to check this invariant. This does not test Cloudflare point-in-time recovery.

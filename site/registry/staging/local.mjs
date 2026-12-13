@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { session } from "./session.mjs";
-import { check } from "./check.mjs";
+import { check, verifyRecovery } from "./check.mjs";
 
 const scriptPath = resolve(process.argv[2]);
 const { Miniflare } = createRequire(scriptPath)("miniflare");
@@ -59,12 +59,7 @@ try {
   assert.ok((await (await read(s)).json()).some((item) => item.id === withdrawn));
   await mf.dispose();
   mf = restart(backup, recovery.config);
-  assert.equal(
-    (await send("/reports/" + withdrawn, { headers: { "X-HGA-Stage": recovery.stage } })).status,
-    404,
-  );
-  assert.equal((await read(s)).status, 403);
-  assert.deepEqual(await (await read(recovery)).json(), []);
+  await verifyRecovery(send, s, recovery, withdrawn);
   console.log("Isolated pre-withdrawal backup and rejected obsolete credentials");
 } finally {
   await mf.dispose();

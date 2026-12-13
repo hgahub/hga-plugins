@@ -59,3 +59,47 @@ export async function check(send, session, snapshot) {
   assert.deepEqual(await (await call("/reports", 200)).json(), []);
   console.log("Staging access, proof, consent, moderation, search, comparison, withdrawal and expiry passed");
 }
+
+// Run after switching to a fresh session. The old ID must stay hidden even
+// after another release of the same app is approved.
+export async function verifyRecovery(send, previous, current, withdrawn) {
+  async function get(path, key, status) {
+    const response = await send(path, { headers: { "X-HGA-Stage": key } });
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get("cache-control"), "no-store");
+    return response;
+  }
+  await get("/reports", previous.stage, 403);
+  const old = "/reports/" + withdrawn;
+  await get(old, current.stage, 404);
+  assert.deepEqual(await (await get("/reports", current.stage, 200)).json(), []);
+  assert.ok(
+    (await (await get("/directory", current.stage, 200)).text()).includes("No releases have been published"),
+  );
+  const [proof] = current.config.trust.proofs;
+  const report = JSON.parse(readFileSync("plugins/hga/skills/app-review/assets/example-report.json"));
+  const post = (path, actor, body) =>
+    send(path, {
+      method: "POST",
+      headers: {
+        "X-HGA-Stage": current.stage,
+        Authorization: "Bearer " + actor,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+  const body = { proof: proof.id, consent: true, disclosure: projectV2(report, proof), replaces: null };
+  assert.equal((await post("/submissions", previous.alice, body)).status, 401);
+  const pending = await post("/submissions", current.alice, body);
+  assert.equal(pending.status, 200);
+  const { id } = await pending.json();
+  assert.notEqual(id, withdrawn);
+  const path = "/reports/" + id;
+  await get(path, current.stage, 404);
+  assert.equal((await post(path + "/approve", current.moderator, {})).status, 200);
+  await get(path, current.stage, 200);
+  await get(old, current.stage, 404);
+  assert.equal((await post(path + "/withdraw", current.alice, {})).status, 200);
+  await get(path, current.stage, 404);
+  console.log("Recovery passed: obsolete credentials denied, withdrawn ID absent, fresh moderation verified");
+}
