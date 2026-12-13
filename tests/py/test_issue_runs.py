@@ -149,3 +149,37 @@ def test_portable_review_uses_only_this_run(portable, monkeypatch, hga, tmp_path
     portable("done-review", "--pr", "11", "--head", head, "--file", str(answer), run=run, rev=1)
     assert json.loads(portable("run-show", run=run))["evidence"]["done_review"]["verdict"] == "DONE"
     assert not hga.evidence_file(ISSUE[0], 17).exists()
+
+
+@pytest.mark.parametrize("draft", [False, None, "true", True])
+def test_portable_pr_requires_confirmed_draft(portable, hga, monkeypatch, tmp_path, draft):
+    from issue_state import Run
+    run = json.loads(portable("run-start"))["run"]
+    head = "b" * 40
+    view = {"state": "OPEN", "headRefOid": head, "baseRefName": "main",
+            "closingIssuesReferences": [{"number": 17}]}
+    if draft is not None:
+        view["isDraft"] = draft
+
+    def gh(*args):
+        return json.dumps({key: view[key] for key in args[-1].split(",") if key in view})
+
+    monkeypatch.setattr(hga, "gh", gh)
+    monkeypatch.setattr(hga, "git", lambda *_: head)
+    monkeypatch.setattr(hga, "default_branch", lambda *_: "main")
+    step = ["--step", "7", "--state", "done", "--evidence", "PR #11"]
+    result = portable("evidence", "--step", "7", "--pr", "11", "--worktree", str(tmp_path),
+                      run=run, rev=1, code=0 if draft is True else 1)
+    if draft is not True:
+        assert "pr_draft" in result
+        portable("step", *step, run=run, rev=2, code=4)
+        return
+
+    # A passing record from before the draft check cannot complete a pending handoff.
+    old = Run.read(ISSUE[0], 17, run)
+    entry = old.evidence["steps"]["7"]
+    entry["facts"] = [f for f in entry["facts"] if f["name"] != "pr_draft"]
+    entry["digest"] = hga.evidence_digest(old.evidence["issue"], 7, entry)
+    with pytest.raises(RuntimeError, match="draft"):
+        hga.verify_step(old, 7)
+    portable("step", *step, run=run, rev=2)

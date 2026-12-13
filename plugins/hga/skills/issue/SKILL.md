@@ -87,7 +87,7 @@ it" is not evidence.
 | 4 | Decisions | ✅ ➖ | — | who decided what; high: the maintainer's decision; ➖ low, if nothing was decided |
 | 5 | Build + automated tests | ✅ | every `HGA gate` command's latest run exited 0 on the current HEAD and files, and each of the repository's required ones (`repos.<owner/repo>.gate`) ran | new cases (low: ➖); how many fail on the base and why (high: all); the gate's numbers; `HGA risk --worktree`'s `Risk:` line |
 | 6 | Live test | ✅ ➖ | — | the verdict (`PASSED` / `FAILED` / `NOT VERIFIED`); browser, start path; result per criterion; app stopped, port free — ➖ low |
-| 7 | PR | ✅ | PR open, head = worktree HEAD, closes the issue (or says `Ref #n` where step 7 uses it) | PR URL, head SHA; `closingIssuesReferences` lists the issue (with `labels.closing`: nothing); follow-up issues (7a); high: rollback note |
+| 7 | PR | ✅ | PR open (draft for portable runs), head = worktree HEAD, closes the issue (or says `Ref #n` where step 7 uses it) | PR URL, head SHA; `closingIssuesReferences` lists the issue (with `labels.closing`: nothing); follow-up issues (7a); high: rollback note |
 | 8 | Review | ✅ | head unchanged, CI green (or no CI at all — reported as "no CI"); a DONE done review of the head (or a NOT DONE the maintainer accepted); with a bot (standard, high; not quick) a clean review of the head, or `--closed-with` | local review result and level; bot rounds and severities, 👍 on the head SHA, or the maintainer's closing + follow-up issue; the done review's verdict, rounds and unchecked criteria; CI; `HGA risk --pr`'s `Risk:` line |
 | 9 | In review | ✅ | step 9's status reads back, issue OPEN | read-back: `Status: In Review · issue: OPEN` |
 | 10 | Cleanup | ✅ | — | `launch.json` as before; worktree + local branch deleted; remote branch kept until merge |
@@ -302,9 +302,12 @@ by **the same mechanism** fits if tested, everything else is a follow-up. With a
 
 - Commit: `fix(#<n>): <summary in the configured language>`; the body explains the mechanism, ends with
   `Ref #<n>`. The closing keyword goes only into the PR description.
-- `git push -u origin <branch>`, then
-  `gh pr create --repo <owner/repo> --head <branch> --base <default-branch> --title "<title>" --body-file <file>`.
-  Every `gh pr` / `gh issue` call names `--repo`: in a fork clone gh's default repository can be the parent, and
+- `git push -u origin <branch>`, then create the PR for your workflow.
+  - Codex and other portable runs (`--run`) use
+    `gh pr create --draft --repo <owner/repo> --head <branch> --base <default-branch> --title "<title>" --body-file <file>`.
+  - The Claude pane workflow uses
+    `gh pr create --repo <owner/repo> --head <branch> --base <default-branch> --title "<title>" --body-file <file>`.
+- Every `gh pr` / `gh issue` call names `--repo`: in a fork clone gh's default repository can be the parent, and
   the PR — with its `Closes #<n>` — would open there. Write the body to the scratchpad and pass it with
   `--body-file` (a heredoc breaks on the first apostrophe). Sections:
   1. `Closes #<n>` (one per issue). For a non-default base or a deliberately partial PR, `Ref #<n>` (and say
@@ -318,13 +321,16 @@ by **the same mechanism** fits if tested, everything else is a follow-up. With a
   7. **Review** — filled in after step 8: round · commit · fix; or the maintainer's closing with the follow-up link
   8. **Not part of this PR (follow-up)** — the follow-up issues' links (7a)
   9. **Risk** — step 5's `Risk:` line; for **high**, read `${CLAUDE_SKILL_DIR}/references/high-risk.md`
-- **Read the link back:** `gh pr view <pr> --repo <owner/repo> --json closingIssuesReferences` lists the issue (with
-  `labels.closing`: nothing). Fix the body and re-read if wrong.
+- **Read back the PR** with `gh pr view <pr> --repo <owner/repo> --json isDraft,closingIssuesReferences`.
+  Check the issue link against the rules above. Fix the body and re-read if wrong.
+  Portable runs require `isDraft` to be true. If missing or false, report the blocked handoff.
+  Leave an existing ready PR in its current state.
 - **Machine check:** `HGA evidence <owner/repo> <n> --step 7 --worktree ../<repo>-<n> --pr <pr>`, with `--partial`
   for a deliberately partial PR (then, as with `labels.closing` or a non-default base, it checks for `Ref #<n>`
   and no closing). Its recorded head is what step 8 compares against.
 
-On Codex, record the draft PR and its evidence, show the open checklist and stop here.
+On Codex, include `--run ID --rev R` in the evidence command as shown in the portable workflow.
+After the check passes, record step 7 as done, show the open checklist and stop here.
 
 ## 7a. Follow-up issues — as GitHub issues, tracked
 

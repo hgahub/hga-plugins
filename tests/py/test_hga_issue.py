@@ -2574,6 +2574,12 @@ def test_rest_fallback_meta(hga, monkeypatch, capsys):
     assert any(c[:3] == ("api", "-X", "PATCH") for c in gh.calls)
 
 
+@pytest.mark.parametrize("draft", [True, False])
+def test_rest_fallback_pr_view_preserves_draft(hga, monkeypatch, draft):
+    FakeRest(hga, monkeypatch, pulls={9: {"number": 9, "state": "open", "draft": draft}})
+    assert hga.pr_view("acme/web-app", 9)["isDraft"] is draft
+
+
 def test_rest_fallback_pr_view_and_closing_references(hga, monkeypatch):
     body = "Closes #12, fixes acme/other#3 and resolved https://github.com/acme/web-app/issues/14.\nRef #15"
     FakeRest(hga, monkeypatch, pulls={9: {"number": 9, "state": "closed", "merged": True, "body": body,

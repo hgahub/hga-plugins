@@ -151,7 +151,8 @@ Subcommands (GitHub calls go through the `gh` CLI; standard library only):
       `repos.<owner/repo>.gate` list has such a run (a missing one is named). 7 (--worktree, --pr): the PR is open, its
       head is the worktree's HEAD, and it closes the issue — or, with `labels.closing`, --partial or a base other
       than the default branch, its description says `Ref #n` and it does not close it (`labels.closing`: closes
-      nothing). 8 (--pr): the PR's head is the step-7 record's or the latest review's, its CI checks finished
+      nothing). Portable step 7 also requires a confirmed draft PR.
+      8 (--pr): the PR's head is the step-7 record's or the latest review's, its CI checks finished
       with success, skipped or neutral (no check at all is allowed and says "no CI", not a pass), the done review
       (done-review) judged that head DONE or the maintainer accepted its NOT DONE, and with a bot provider and a standard (not small: the quick track) or
       high class a clean review of the head is recorded (review-wait) — or, with --closed-with, the follow-up issue of the maintainer's
@@ -2901,13 +2902,14 @@ def pr_view(repo: str, pr: int) -> dict:
     def by_rest() -> dict:
         x = rest(f"repos/{repo}/pulls/{pr}") or {}
         state = "MERGED" if x.get("merged") or x.get("merged_at") else (x.get("state") or "").upper()
-        return {"number": x.get("number"), "state": state, "headRefOid": (x.get("head") or {}).get("sha"),
+        return {"number": x.get("number"), "state": state, "isDraft": x.get("draft"),
+                "headRefOid": (x.get("head") or {}).get("sha"),
                 "baseRefName": (x.get("base") or {}).get("ref"), "body": x.get("body") or "",
                 "closingIssuesReferences": closing_references(x.get("body") or "")}
 
     return via_rest(
         lambda: json.loads(gh("pr", "view", str(pr), "--repo", repo, "--json",
-                              "number,state,headRefOid,baseRefName,body,closingIssuesReferences")),
+                              "number,state,isDraft,headRefOid,baseRefName,body,closingIssuesReferences")),
         by_rest,
     )
 
@@ -3344,6 +3346,10 @@ def cmd_evidence(a) -> int:
         elif a.step == 7:
             view = pr_view(a.repo, a.pr)
             facts = pr_facts(a.repo, a.num, a.pr, a.worktree, view, a.partial)
+            if getattr(a, "portable", None):
+                draft = view.get("isDraft")
+                facts.append(fact("pr_draft", draft is True,
+                                  f"PR #{a.pr} isDraft={draft!r} (portable handoff requires True)"))
             extra = {"pr": a.pr, "head": view.get("headRefOid"), **({"partial": True} if a.partial else {})}
         elif a.step == 8:
             view = pr_view(a.repo, a.pr)
@@ -4055,6 +4061,8 @@ def verify_step(run, step):
     if (entry.get("run") != run.run or entry.get("digest") != evidence_digest(data["issue"], step, entry)
             or entry.get("ok") is not True or not facts or not all(f.get("ok") is True for f in facts)):
         raise RuntimeError(f"step {step} needs fresh passing evidence for this run")
+    if step == 7 and not any(f.get("name") == "pr_draft" for f in facts):
+        raise RuntimeError("no draft confirmation: repeat step 7 evidence")
     if step == 8 and not any(f.get("name") == "done_review" and f.get("completion") == "verified" for f in facts):
         raise RuntimeError("no verified criterion decisions: record a maintainer exception as skipped")
     if step in (3, 5, 7):
