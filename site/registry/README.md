@@ -21,7 +21,7 @@ The `proofs` array has at most 50 entries. The exact public fields are `id`, `pu
 
 Clients must preview the exact v2 fields, the public proof, retention period and redistribution limits. Ask for explicit consent to **store and publish** each revision. Permission to copy a fragment does not authorize submission. A future client must send only the decoded v2 array from [the disclosure contract](../README.md), never the local report. The server independently validates it and requires the identity fields to match the trusted release. Keep private details out of the public app name, version and build ID.
 
-Use JSON POST bodies up to 4,096 bytes and `Authorization: Bearer <token>` for private operations. No query parameters. Every response sets `Cache-Control: no-store`. Below, `:id` is the random revision ID, never a mutable alias.
+Use JSON POST bodies up to 4,096 bytes and `Authorization: Bearer <token>` for private operations. JSON endpoints reject query parameters. Every response sets `Cache-Control: no-store`. Below, `:id` is the random revision ID, never a mutable alias.
 
 | Operation | Actor | Effect |
 | --- | --- | --- |
@@ -35,6 +35,16 @@ Use JSON POST bodies up to 4,096 bytes and `Authorization: Bearer <token>` for p
 | `GET /history` | Publisher or moderator | Read the publisher's own audit events or, for moderators, all events. Follow `revision` and `replaces` to inspect revision history without retaining obsolete content. |
 
 A correction request enters moderation and the publisher's history. A moderator reviews the issue with the publisher through the established contact channel. The publisher submits a replacement against the current ID. At most one replacement can be pending. The old revision stays listed until approval, withdrawal, removal or expiry. An obsolete predecessor or a second pending revision produces 409. Investigate abuse separately and remove disputed content when necessary. Feedback alone cannot take down a report.
+
+## Release directory
+
+The registry Worker serves a script-free HTML directory at `GET /directory` only when the registry is enabled. The static pilot stays separate. Each request reads one anonymous `/reports` snapshot after the normal expiry and trust checks. No extra index, browser storage or report payload in URLs. A withdrawn or replaced revision disappears on the next request, including from both sides of comparisons. Copies and already open pages can outlive a publication.
+
+- Combine `app` (case-insensitive substring of the public app name or stable ID), `platform` (e.g. Android), `version` (exact) and `date` (source review day, YYYY-MM-DD). The newest review day comes first. The GET filters appear in browser history and can appear in infrastructure logs. Use public search terms only. Review query logging before deployment.
+- Follow `?release=<revision>` to inspect one disclosure. Add `&compare=<revision>` for another build with the same app ID, platform and publisher. The selected release stays first. A 404 means at least one selection is missing or incompatible. Differences include changes in measurement coverage. A zero count is distinct from an unknown count. There is no aggregate trust score.
+- Maintainers may supply an optional JSON object binding `REPRODUCTIONS` mapping an approved revision UUID to an HTTPS GitHub commit link (`https://github.com/<owner>/<repo>/commit/<40 lowercase hex digits>`). Check the independent author's identity, public release digest, procedure, outputs and permission to redistribute before adding a link. Remove stale references. The Worker never fetches these URLs or accepts links from submitters. A link cannot verify a review and does not carry over to a corrected revision.
+
+Run `HGA_SITE_PREVIEW=1 bash site/preflight.sh` in a terminal to inspect two synthetic releases on loopback. Open the printed directory URL and press Enter in the terminal when done. The same run checks withdrawal and disposes the registry. Use `HGA_SITE_BROWSER=1 bash site/preflight.sh` with Chrome installed for automated keyboard navigation, empty results and narrow-screen checks, as in CI.
 
 ## Storage and retention
 

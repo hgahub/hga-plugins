@@ -29,4 +29,4 @@ jobs:
         with:
           node-version: 22
       - name: Check public assets, dry-run both Workers and exercise the isolated registry
-        run: bash site/preflight.sh
+        run: HGA_SITE_BROWSER=1 bash site/preflight.sh

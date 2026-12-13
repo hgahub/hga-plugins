@@ -24,7 +24,7 @@ const proof = {
   id: "p1",
   app: "demo.app",
   publisher: "alice",
-  name: "Demo",
+  name: "Pocket Notes",
   version: "1",
   platform: 1,
   build: "109",
@@ -32,12 +32,14 @@ const proof = {
   verifiedAt: now - 60000,
   expiresAt: now + 86400000,
 };
-const grant = JSON.stringify({ credentials, proofs: [proof] });
+const second = { ...proof, id: "p2", version: "2", build: "220", artifactSha256: "b".repeat(64) };
+const grant = JSON.stringify({ credentials, proofs: [proof, second] });
 const data = projectV2(
   JSON.parse(readFileSync("plugins/hga/skills/app-review/assets/example-report.json")),
   proof,
 );
 const opts = {
+  host: "127.0.0.1",
   script,
   modules: true,
   compatibilityDate: config.compatibility_date,
@@ -59,7 +61,14 @@ async function call(path, actor, body, expected = 200) {
   assert.equal(req.status, expected, msg.slice(0, 240));
   return msg ? JSON.parse(msg) : null;
 }
+async function directory(query = "", status = 200) {
+  const response = await mf.dispatchFetch("https://registry.test/directory" + query);
+  assert.equal(response.status, status);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  return response.text();
+}
 try {
+  await directory("", 503);
   const submission = { proof: "p1", consent: true, replaces: null, disclosure: data };
   await call("/submissions", "alice", submission, 503);
   await mf.setOptions({
@@ -70,9 +79,12 @@ try {
   const { id } = await call("/submissions", "alice", submission);
   const path = "/reports/" + id;
   await call(path, null, null, 404);
+  assert.match(await directory(), /No releases have been published/);
+  await directory("?release=" + id, 404);
   await call(path + "/approve", "moderator", {});
   assert.equal((await call("/reports")).length, 1);
   assert.deepEqual((await call(path)).disclosure, data);
+  assert.match(await directory("?app=pocket&platform=Android"), /Pocket Notes/);
   await call(path + "/feedback", null, { reason: "correction" });
   assert.equal((await call("/moderation", "moderator"))[0].current.flags[0], "correction");
   await call(path + "/withdraw", "bob", {}, 403);
@@ -83,6 +95,36 @@ try {
   assert.deepEqual(actions.sort(), ["approve", "consented-submission", "correction", "withdraw"]);
   const next = await call("/submissions", "alice", submission);
   await call("/reports/" + next.id + "/approve", "moderator", {});
+  const updated = structuredClone(data);
+  updated[2] = second.version;
+  updated[8] = second.build;
+  updated[5] = "+" + updated[5].slice(1);
+  updated[6].marketing = 1;
+  updated[6].export = 1;
+  updated[10] = { date: data[3], transfer: 1, sessions: 50, crashed: 0, unresponsive: null };
+  const other = await call("/submissions", "alice", { ...submission, proof: second.id, disclosure: updated });
+  const comparison = "?release=" + next.id + "&compare=" + other.id;
+  await directory(comparison, 404);
+  await call("/reports/" + other.id + "/approve", "moderator", {});
+  assert.match(await directory(comparison), /Changed/);
+  if (process.env.HGA_SITE_BROWSER === "1") {
+    const { chromium } = createRequire(bundle)("playwright-core");
+    const { checkDirectory } = await import("./browser.mjs");
+    await checkDirectory(chromium, new URL("/directory", await mf.ready).href);
+  }
+  if (process.env.HGA_SITE_PREVIEW === "1" && process.stdin.isTTY) {
+    const { createInterface } = await import("node:readline/promises");
+    const prompt = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      console.log("Synthetic local directory", new URL("/directory", await mf.ready).href);
+      await prompt.question("Press Enter to test withdrawal and close the preview. ");
+    } finally {
+      prompt.close();
+    }
+  }
+  await call("/reports/" + other.id + "/withdraw", "alice", {});
+  await directory(comparison, 404);
+  assert.doesNotMatch(await directory(), /Build 220/);
   await mf.setOptions({
     ...opts,
     bindings: {
