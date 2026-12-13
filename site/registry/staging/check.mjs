@@ -105,17 +105,23 @@ export async function verifyRecovery(send, previous, current, withdrawn) {
 }
 
 export async function verifyProbe(send, probe, first, next) {
+  assert.deepEqual(probe.config.inspect, [first.config.digest, next.config.digest]);
   const request = (path, key, method = "GET") =>
     send(path, { method, headers: key ? { "X-HGA-Stage": key } : {} });
   for (const key of [null, first.stage, next.stage])
     assert.equal((await request("/storage-status", key)).status, 403);
   assert.equal((await request("/reports", probe.stage)).status, 403);
   assert.equal((await request("/submissions", probe.stage, "POST")).status, 403);
-  const response = await request("/storage-status", probe.stage);
+  return readProbe(send, probe);
+}
+
+export async function readProbe(send, probe) {
+  const response = await send("/storage-status", { headers: { "X-HGA-Stage": probe.stage } });
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("cache-control"), "no-store");
   const items = await response.json();
-  assert.equal(items.length, 2);
+  assert.ok(Array.isArray(items));
+  assert.equal(items.length, probe.config.inspect.length);
   for (const item of items) assert.deepEqual(Object.keys(item).sort(), ["alarm", "populated"]);
   return items;
 }

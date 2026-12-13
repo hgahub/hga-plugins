@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as wait } from "node:timers/promises";
 import { session } from "./session.mjs";
-import { check, verifyRecovery, verifyProbe } from "./check.mjs";
+import { checkPrevious, checkLegacyInventory, savePending } from "./history.mjs";
+import { check, verifyRecovery, verifyProbe, readProbe } from "./check.mjs";
 
 const name = "hga-registry-staging";
 const domain = "hga-posta";
@@ -49,13 +50,16 @@ if (!info.isFile() || info.uid !== process.getuid() || info.mode & 0o077)
   throw Error("Check token ownership and permissions");
 const token = readFileSync(file, "utf8").trim();
 if (!token || /\s/.test(token)) throw Error("Invalid staging token file");
-async function api(path) {
+async function page(path) {
   const response = await fetch(
     "https://api.cloudflare.com/client/v4/accounts/" + account + "/workers/" + path,
     { headers: { Authorization: "Bearer " + token }, redirect: "error", signal: AbortSignal.timeout(15000) },
   );
   if (!response.ok) throw Error("Cloudflare readback failed: " + response.status);
-  return (await response.json()).result;
+  return response.json();
+}
+async function api(path) {
+  return (await page(path)).result;
 }
 if ((await api("subdomain")).subdomain !== domain) throw Error("Unexpected workers.dev account");
 const binary = execFileSync("wrangler", ["--version"], { encoding: "utf8" }).trim();
@@ -99,8 +103,15 @@ async function confirm(key, expected, path = "/reports") {
   throw Error("Staging access readback failed");
 }
 
+const history = join(homedir(), ".hga", name + "-" + account + ".json");
+const pending = [];
 let active;
 async function start(s) {
+  // Persist before Wrangler can create storage, even if its response is lost.
+  if (!s.config.inspect) {
+    pending.push(s.config.digest);
+    savePending(history, pending);
+  }
   active = s;
   deploy(s.config);
   const route = await api("scripts/" + name + "/subdomain");
@@ -119,6 +130,21 @@ async function lock() {
   console.log("Staging locked");
 }
 
+async function openProbe(names) {
+  const probe = session(360000);
+  delete probe.config.trust;
+  probe.config.inspect = names;
+  await start(probe);
+  return probe;
+}
+
+async function inspectPrevious(names) {
+  const probe = await openProbe(names);
+  const items = await readProbe(send, probe);
+  await lock();
+  return items;
+}
+
 async function recover() {
   const first = session(240000, 90000);
   await start(first);
@@ -131,10 +157,7 @@ async function recover() {
   await start(next);
   await verifyRecovery(send, first, next, withdrawn);
   await lock();
-  const probe = session(360000);
-  delete probe.config.trust;
-  probe.config.inspect = [first.config.digest, next.config.digest];
-  await start(probe);
+  const probe = await openProbe(pending);
   const read = () => verifyProbe(send, probe, first, next);
   const initial = await read();
   if (
@@ -157,11 +180,17 @@ async function recover() {
 }
 
 try {
+  if (action !== "lock")
+    await checkPrevious(history, () => checkLegacyInventory(page, name), inspectPrevious);
   if (action === "test") {
     const s = session();
     await start(s);
     await check(send, s);
-  } else if (action === "recover") await recover();
+  } else if (action === "recover") {
+    await recover();
+    await lock();
+    savePending(history, []);
+  }
 } finally {
   try {
     if (action === "lock" || active) await lock();

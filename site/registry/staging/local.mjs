@@ -3,7 +3,8 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { session } from "./session.mjs";
-import { check, verifyRecovery, verifyProbe } from "./check.mjs";
+import { checkPrevious, savePending } from "./history.mjs";
+import { check, verifyRecovery, verifyProbe, readProbe } from "./check.mjs";
 
 const scriptPath = resolve(process.argv[2]);
 const { Miniflare } = createRequire(scriptPath)("miniflare");
@@ -61,13 +62,26 @@ try {
   mf = restart(backup, recovery.config);
   await verifyRecovery(send, s, recovery, withdrawn);
   const probe = session();
-  const inspect = [s.config.digest, recovery.config.digest];
+  delete probe.config.trust;
+  probe.config.inspect = [s.config.digest, recovery.config.digest];
   await mf.dispose();
-  mf = restart(backup, { ...probe.config, trust: undefined, inspect });
+  mf = restart(backup, probe.config);
   assert.deepEqual(await verifyProbe(send, probe, s, recovery), [
     { populated: true, alarm: s.config.end },
     { populated: true, alarm: recovery.config.end },
   ]);
+  const history = root + "/history.json";
+  savePending(history, [s.config.digest]);
+  probe.config.inspect = [s.config.digest];
+  await mf.dispose();
+  mf = restart(backup, probe.config);
+  await assert.rejects(
+    checkPrevious(history, assert.fail, async (names) => {
+      assert.deepEqual(names, probe.config.inspect);
+      return readProbe(send, probe);
+    }),
+    /cleanup not confirmed/,
+  );
   console.log("Isolated pre-withdrawal backup and rejected obsolete credentials");
 } finally {
   await mf.dispose();
