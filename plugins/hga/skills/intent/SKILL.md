@@ -41,9 +41,9 @@ The same files run under Claude Code and Codex; nothing here is copied per host.
   it as `$hga:<name> …` (the `$` skill picker), or as plain text: "use hga:<name> …". `hga:init` and
   `hga:dashboard` start only by the user's own command: never load them or follow their SKILL.md yourself;
   give the user the command instead (`/hga:init …`; Codex: `$hga:init …`).
-- **Claude Code only:** `/hga:issue`, `/hga:dashboard`, the panes and the band (the `mcp__hga__*` tools) and
+- **Claude Code only:** `/hga:dashboard`, the panes and the band (the `mcp__hga__*` tools) and
   triage branch D. On another host, where this skill reaches one, say in one line that it runs only under Claude
-  Code and give the command to run there (for example `/hga:issue <issue URL>`), then go on with the rest or stop
+  Code and give the command to run there (for example `/hga:dashboard`), then go on with the rest or stop
   where the step ends — never start it halfway.
 
 ## Common frame
@@ -135,7 +135,7 @@ out bigger gets the standard gates.
 | 2 | Interview | `skipped` — nothing to ask |
 | 3 | Research | `skipped`, or `done` if a detail needed a look (with the SHA) |
 | 4 | Draft | the issue body (below) in the scratchpad; no `ICHK` — it checks an intent.md |
-| 5 | Approval | one `AskUserQuestion`: "Create the issue and implement it now (Recommended)" / "Create the issue only" / "Write a full intent instead" (→ station 2); outside Claude Code, without the first option (`/hga:issue` runs only there), "Create the issue only" is the recommended one |
+| 5 | Approval | one `AskUserQuestion`: "Create the issue and implement it now (Recommended)" / "Create the issue only" / "Write a full intent instead" (→ station 2) |
 | 6 | Knowledge base | `skipped` — no note; the issue and the PR are the record |
 | 7 | Issue | created directly, not through `/hga:new-issue` (that needs an intent.md) |
 | 8 | Handoff | `/hga:issue` in this session, or the command for it |
@@ -162,8 +162,7 @@ out bigger gets the standard gates.
 `HGA triage-state <owner/repo> <n> ready-for-agent` — the fast lane is its triage. Report `issue` to the pane.
 
 **Station 8:** with "implement it now" and `HGA repo-check <owner/repo>` OK, load the `hga:issue` skill with the
-issue URL in this session; otherwise give `/hga:issue <issue URL>` for the repository's checkout. Outside Claude
-Code, give that command with the one-line "Claude Code only" answer ("Hosts").
+issue URL in this session; otherwise give `/hga:issue <issue URL>` for the repository's checkout. On Codex use the portable issue workflow through the draft PR.
 
 ### 2. Interview
 

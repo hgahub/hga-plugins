@@ -80,6 +80,7 @@ declare module 'claude-code' {
     hga: {
       // issue pane
       issue: Issue | null
+      issueProjection: Issue | null
       issueNow: number
       issueOpen: boolean
       // sections opened by hand; null = default (only the running section)

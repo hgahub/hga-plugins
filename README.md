@@ -35,7 +35,8 @@ codex plugin add hga@hga-plugins
 Then start the quick setup from the `$` skill list: `$hga:init quick`. Codex has no slash commands for skills: pick
 one from the `$` list or call it by name in plain text ("Use hga:knowledge to …"); `/hga:init` answers
 "Unrecognized command". `hga:init` starts only by its command: Codex does not pick it by itself, so give it as
-`$hga:init`, not as a request such as "set up hga". Claude Code only: `/hga:issue`, `/hga:dashboard`, the panes and the progress band, and
+`$hga:init`, not as a request such as "set up hga". On this branch `$hga:issue` supports a [portable checklist through a draft PR](plugins/hga/skills/issue/SKILL.md#portable-runs).
+Claude Code only: `/hga:dashboard`, the panes and the progress band, and
 triage's parallel launch (branch D); under Codex they answer in one line with the command to run in Claude Code.
 Details: [Install on Codex](plugins/hga/README.md#install-on-codex) and the [compatibility
 table](plugins/hga/README.md#compatibility).

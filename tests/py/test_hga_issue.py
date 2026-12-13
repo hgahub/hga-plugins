@@ -542,12 +542,13 @@ def test_init_templates_write_the_configuration_schema(hga):
     assert '`{"schema": 1, "language": …, "timezone": …}`' in skill  # quick's team file
 
 
-def test_issue_skill_has_no_path_without_the_step_tool():
-    # #88: without mcp__hga__step there is no evidence gate, no closure rule and no metrics record
+def test_issue_skill_requires_a_writer_even_without_the_step_tool():
+    # Both paths require evidence and a persisted checklist.
     skill = (SCRIPTS / "issue" / "SKILL.md").read_text(encoding="utf-8")
     assert "Without the tool, skip the pane" not in skill
     assert "only with `mcp__hga__step`" not in skill
-    assert "**Without `mcp__hga__step`, stop at step 0, before the claim.**" in skill
+    assert "HGA run-start" in skill and "HGA run-show" in skill and "--run ID --rev R" in skill
+    assert "If neither writer works, stop before the claim" in skill
 
 
 def test_issue_skill_references_resolve():

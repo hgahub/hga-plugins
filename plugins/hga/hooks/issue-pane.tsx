@@ -1,3 +1,4 @@
+import { helper } from './issue-helper'
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, ResolveInput } from 'claude-code'
 
@@ -7,6 +8,9 @@ const PANE = 'hga-issue'
 const TOOL = 'mcp__hga__step'
 
 const issue = atom({ plugin: 'hga', key: 'issue' } as const, null)
+// A portable snapshot is read-only. Never restore it into a Claude run or write it to the legacy file.
+const projection = atom({ plugin: 'hga', key: 'issueProjection' } as const, null)
+const visible = async ($: EngineInterface) => (await read($, projection)) ?? (await read($, issue))
 // Ticks every minute so the elapsed time on the pane stays live.
 const now = atom({ plugin: 'hga', key: 'issueNow' } as const, 0)
 // Whether the pane is open: the footer button and /issue-pane open or close it based on this.
@@ -187,7 +191,7 @@ async function fiveHour($: EngineInterface, t: number): Promise<UsageSnapshot | 
 }
 
 async function tick($: EngineInterface): Promise<void> {
-  if ((await read($, issue)) === null) return
+  if ((await visible($)) === null) return
   const t = await $.clock.now()
   await update($, now, () => t)
 }
@@ -261,7 +265,7 @@ async function doublePress($: EngineInterface, key: string, i: number): Promise<
 
 async function openPane($: EngineInterface): Promise<void> {
   await restore($)
-  const j = await read($, issue)
+  const j = await visible($)
   await $.ui.open({ id: PANE, title: j === null ? '🎫 Issue' : `🎫 ${short(j.issue)}` })
   await update($, open, () => true)
 }
@@ -281,7 +285,7 @@ async function start($: EngineInterface): Promise<void> {
   await $.tool.register(STEP_SPEC)
   // `/issue` is taken by the plugin's own /hga:issue skill; if registration still fails, the clock should run anyway.
   await $.command
-    .register({ name: 'issue-pane', description: 'Toggle the hga:issue workflow pane', immediate: true })
+    .register({ name: 'issue-pane', description: 'Toggle the issue pane or show a portable snapshot (owner/repo#n run-id, clear to return)', immediate: true })
     .catch((err: unknown) => $.ui.toast(`hga: /issue-pane could not be registered (${err instanceof Error ? err.message : String(err)})`))
   $.clock.every(60_000, () => void tick($))
   await restore($)
@@ -289,7 +293,7 @@ async function start($: EngineInterface): Promise<void> {
 
 // A button on the right of the footer: the issue and its progress; a click opens / closes the pane.
 async function button($: EngineInterface, e: ResolveInput) {
-  const j = await read($, issue)
+  const j = await visible($)
   if (j === null) return null
   const { Button } = $.ui.resolve(e)
   return (
@@ -326,7 +330,32 @@ export const register: Register = on => {
       </Box>
     )
   })
-  on('command.run', { command: 'issue-pane' }, async $ => ({ text: (await toggle($)) ? 'Issue pane opened.' : 'Issue pane closed.' }))
+  on('command.run', { command: 'issue-pane' }, async ($, e) => {
+    const arg = e.args.trim()
+    if (!arg) return { text: (await toggle($)) ? 'Issue pane opened.' : 'Issue pane closed.' }
+    if (arg === 'clear') {
+      await update($, projection, () => null)
+      await openPane($)
+      return { text: 'Portable snapshot cleared.' }
+    }
+    const match = /^([\w-]+\/[\w.-]+)#([1-9]\d*)\s+([0-9a-f]{32})$/.exec(arg)
+    if (!match) return { text: 'Use /issue-pane owner/repo#number run-id or /issue-pane clear.' }
+    const [, repo, num, run] = match
+    try {
+      const result = await helper($, ['run-show', repo!, num!, '--run', run!, '--projection'], 10_000)
+      if (result.exitCode !== 0 || result.isStdoutTruncated) throw new Error('unavailable')
+      const data = JSON.parse(result.stdout) as { run: string; revision: number; state: Issue }
+      if (data.run !== run || data.state.issue !== repo!.toLowerCase() + '#' + num ||
+          !Array.isArray(data.state.steps) || data.state.steps.length !== STEPS.length) throw new Error('wrong run')
+      await update($, projection, () => ({ ...data.state, verb: 'snapshot r' + data.revision }))
+      await update($, sections, () => null)
+      await update($, rows, () => [])
+      await openPane($)
+      return { text: 'Read-only snapshot. Repeat to refresh or /issue-pane clear to return.' }
+    } catch {
+      return { text: 'Could not load this snapshot. Check run-show. The previous view is unchanged.' }
+    }
+  })
 
   on('tool.call', { tool: TOOL }, async ($, e) => {
     const id: string = typeof e.issue === 'string' ? e.issue.trim() : ''
@@ -394,6 +423,7 @@ export const register: Register = on => {
       ...(usage === undefined ? {} : { fiveHour: usage }),
       updatedAt: t,
     }
+    await update($, projection, () => null)
     await update($, issue, () => nextIssue)
     if (prev?.issue !== id) {
       await update($, sections, () => null)
@@ -409,7 +439,7 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text } = $.ui.resolve(e)
-    const j = await read($, issue)
+    const j = await visible($)
     if (j === null) {
       return (
         <Text dimColor>
@@ -422,7 +452,7 @@ export const register: Register = on => {
     const width = Math.max(30, e.props.bodyColumns || 40)
     const count = finished(j)
     // A finished issue's clock stops at the last report, as on the triage panel.
-    const end = j.steps[12]?.state === 'done' && j.updatedAt !== undefined ? j.updatedAt : Math.max(await read($, now), j.startedAt)
+    const end = ((await read($, projection)) !== null || j.steps[12]?.state === 'done') && j.updatedAt !== undefined ? j.updatedAt : Math.max(await read($, now), j.startedAt)
     const elapsed = duration(end - j.startedAt)
     const stepsOf = (sz: (typeof SECTIONS)[number]) => j.steps.slice(sz.from, sz.to + 1).map(l => l ?? null)
     // By default only the running section is open: the one with a step in progress, else the first unfinished one.

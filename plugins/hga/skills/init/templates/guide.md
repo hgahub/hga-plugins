@@ -49,7 +49,7 @@ small, clear request → /hga:intent (fast lane) ───────→ /hga:i
 | 1. Describe | `/hga:intent` | Claude asks 1–3 questions per round and researches until the picture is complete, then writes an intent into the knowledge base. | Answer the questions, approve the intent. |
 | 2. File | `/hga:new-issue` | The intent becomes a GitHub issue, checked for duplicates. | Nothing, unless it finds a duplicate. |
 | 3. Prepare | `/hga:triage <owner/repo>` | The issue is assessed with five questions and labeled `ready-for-agent`, `ready-for-human` or `needs-info`; it can start the implementation in a parallel session. | Decide the open questions it lists. |
-| 4. Implement | `/hga:issue <issue URL>` | Claim, worktree, code and tests, live test in the browser, PR, review, report — on a 13-step checklist in the issue pane. | Approve what it asks, decide when the review is closed, merge. |
+| 4. Implement | `/hga:issue <issue URL>` | Claim, worktree, code and tests, live test in the browser, PR, review, report — on a 13-step checklist. Codex supports a portable run through a draft PR. | Approve what it asks, decide when the review is closed, merge. |
 | 5. Remember | `/hga:knowledge` | Answers from the knowledge base, and records verified findings with a date and a source. | Ask; say "write this down" when something is worth keeping. |
 
 ## Our settings
@@ -104,8 +104,7 @@ Claude stops and asks before these steps, which leave your machine or cannot be 
 - `/hga:init check` — checks the prerequisites and the setup, and offers to repair what it finds.
 - `/hga:dashboard` — your dashboard on claude.ai of how the runs went (lead time, sections, tokens, an API-price
   cost estimate, review rounds), by repository and period; `/hga:dashboard refresh` brings in the newest runs.
-- The panes: `/issue-pane`, `/triage-pane`, `/intent-pane` show or hide them; the skills work without them,
-  except `/hga:issue`, which stops at step 0 when the panes' hooks module is not loaded.
+- The panes: `/issue-pane`, `/triage-pane`, `/intent-pane` show or hide them; the portable issue checklist works without them.
 
 ## Sources and verification
 
