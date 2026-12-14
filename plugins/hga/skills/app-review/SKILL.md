@@ -201,7 +201,7 @@ count and `check_id`, and exits 1 if a `script` or `tool` check differs (a bug t
 
 ## Comparing individual findings
 
-Compare reports for the same repository and profile. Each distinct evidence item on a failed check
+Compare reports for the same repository and profile. Each distinct hit on a failed check
 gets a SHA-256 fingerprint. The inputs are the check ID, evidence kind and one of the following:
 
 - file path, line range and masked excerpt
@@ -209,7 +209,9 @@ gets a SHA-256 fingerprint. The inputs are the check ID, evidence kind and one o
 - source URL
 
 Ordering, exact duplicates, translated summaries, command duration and retrieval date do not affect
-identity. A different location or excerpt can split a finding. A combined excerpt represents one item.
+identity. Generated UUIDs and quoted test examples remain visible as context for the credential check.
+The recent-activity check ignores the review date for matching. File absence checks ignore listing counts.
+A different location or excerpt can split a finding. A combined excerpt represents one item.
 Use one item per finding where possible. Inspect the evidence before claiming that a root cause was fixed.
 
 If the same check reports A and B, then B and C, the comparison shows A fixed, B recurring and C new.

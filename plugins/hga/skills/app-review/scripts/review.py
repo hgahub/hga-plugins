@@ -432,9 +432,9 @@ def check_credentials(ctx: dict, c: dict) -> dict:
             if not labels_here:
                 continue
             if rel.endswith(".py") and UUID_ASSIGNMENT.fullmatch(line):
-                generated.append(ev_file(rel, n, "Runtime UUID generation, no embedded literal."))
+                generated.append(ev_file(rel, n, engine.UUID_CONTEXT))
             elif test and labels_here == {"password"} and quoted_test_inputs(line):
-                samples.append(ev_file(rel, n, "Quoted password example in test code (masked). Verify its origin."))
+                samples.append(ev_file(rel, n, engine.QUOTED_TEST_CONTEXT))
             else:
                 labels.update(labels_here)
                 hits.append(ev_file(rel, n, "Credential pattern (value masked)."))

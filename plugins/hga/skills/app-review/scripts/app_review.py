@@ -351,19 +351,46 @@ FINDING_GROUPS = ("new", "fixed", "recurring", "no_longer_assessed")
 COMPARISON_GROUPS = FINDING_GROUPS + ("other_changes", "only_in_current", "only_in_previous")
 
 
+# Schema 1 stores supporting context alongside hits. Share the scanner's exact labels so
+# existing reports keep their evidence without counting these lines as failures.
+UUID_CONTEXT = "Runtime UUID generation, no embedded literal."
+QUOTED_TEST_CONTEXT = "Quoted password example in test code (masked). Verify its origin."
+
+
+def finding_evidence(rec: dict) -> list[dict]:
+    if rec["check_id"] == "security.credential_patterns":
+        return [ev for ev in rec["evidence"]
+                if ev.get("excerpt") not in (UUID_CONTEXT, QUOTED_TEST_CONTEXT)]
+    return rec["evidence"]
+
+
+def finding_output(check_id: str, ev: dict) -> str:
+    """Remove only the scanner's incidental metadata, never mutate the original evidence."""
+    output = ev.get("output", "")
+    if check_id == "support.recent_activity" and ev["command"] == "git log -1 --format=%ct HEAD":
+        return re.sub(r"; review date \d{4}-\d{2}-\d{2}\Z", "", output)
+    if ev["command"] == "git ls-files" and check_id in {
+        "architecture.dependency_manifest", "security.security_policy", "functionality.tests_exist",
+        "performance.benchmarks_exist", "reliability.ci_configured", "support.contributing_guide",
+        "support.changelog", "support.agent_instructions", "exit.license_present",
+    }:
+        return re.sub(r"^\d+ (?:tracked|source) files; ", "", output)
+    return output
+
+
 def fingerprints(rec: Optional[dict]) -> dict[str, str]:
-    """One finding per distinct failed evidence item. Do not copy raw output into the delta."""
+    """One fingerprint per distinct hit. Do not copy raw output into the delta."""
     if not rec or rec["status"] != "failed":
         return {}
     result = {}
-    for ev in rec["evidence"]:
+    for ev in finding_evidence(rec):
         kind = ev["kind"]
         if kind == "file":
             path = ev["path"].replace("\\", "/").removeprefix("./")
             key = [path, ev["line"], ev.get("end_line", ev["line"]), ev.get("excerpt", "")]
             location = f"{path}:{ev['line']}"
         elif kind == "command":
-            key = [ev["command"], ev["exit_code"], ev.get("output", "")]
+            key = [ev["command"], ev["exit_code"], finding_output(rec["check_id"], ev)]
             location = kind
         else:
             key = [ev["url"]]
@@ -414,13 +441,15 @@ def compare(previous: dict, current: dict) -> dict:
         if prior and same_profile and prior == now:
             result["unchanged"].append(entry)  # legacy check-level view
         assessed = same_profile and b is not None and b["status"] in ("failed", "ok")
+        # The scanner lists hits first. Context filling the remaining slots cannot hide a hit.
+        capped = bool(now) and len(finding_evidence(b)) >= MAX_EVIDENCE
         for fp in sorted(prior.keys() | now.keys()):
             if fp in prior:
                 if not assessed:
                     group = "no_longer_assessed"
                 elif fp in now:
                     group = "recurring"
-                elif b["status"] == "failed" and len(b["evidence"]) >= MAX_EVIDENCE:
+                elif capped:
                     group = "no_longer_assessed"
                 else:
                     group = "fixed"

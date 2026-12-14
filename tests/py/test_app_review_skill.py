@@ -938,6 +938,72 @@ def test_credential_context_preserves_strong_signals_and_masks_values(tmp_path, 
     assert rv.check_credentials(ctx, {"check_id": "security.credential_patterns"})["status"] == "failed"
 
 
+@pytest.mark.parametrize("context", ["uuid", "quoted", "capped"])
+def test_context_is_not_a_credential_finding(tmp_path, gitenv, context):
+    generated = "token = " + "uuid.uuid4().hex\n"
+    quoted = 'parse("password = ' + 'demo2468")\n'
+    prefix = {"uuid": generated, "quoted": quoted, "capped": generated * rv.MAX_EVIDENCE}[context]
+    repo = make_repo(tmp_path / "r", {"test_db.py": prefix})
+
+    def review(tail):
+        (repo / "test_db.py").write_text(prefix + tail, encoding="utf-8")
+        data = rv.scan(repo, "en", False, strict=True)
+        report, errors, _ = rv.assemble(data, [])
+        assert not errors and not rv.strict_errors(repo, report, data, [])
+        return report
+
+    cid = "security.credential_patterns"
+    before = review("")
+    after = review(FAKE_TOKEN)
+    row = by_id(after)[cid]
+    assert len(row["evidence"]) >= 2  # retain context for readers
+
+    def locations(delta, group):
+        return [x["location"] for x in delta[group] if x["check_id"] == cid]
+
+    hit = f"test_db.py:{len(prefix.splitlines()) + 1}"
+    assert locations(ar.compare(before, after), "new") == [hit]
+    assert locations(ar.compare(after, after), "recurring") == [hit]
+    removed = ar.compare(after, before)
+    assert locations(removed, "no_longer_assessed" if context == "quoted" else "fixed") == [hit]
+    if context == "capped":
+        replaced = ar.compare(after, review("\n" + FAKE_TOKEN))
+        assert locations(replaced, "fixed") == [hit]
+        assert not locations(replaced, "no_longer_assessed")
+
+
+def test_old_commit_repeats_across_review_dates(tmp_path, gitenv, monkeypatch):
+    repo = make_repo(tmp_path / "r", {"readme.txt": "fixture"})
+    cid = "support.recent_activity"
+    reports, paths = [], []
+    for day in ("2099-01-01", "2099-01-02"):
+        monkeypatch.setattr(rv, "now_iso", lambda: day + "T12:00:00+00:00")
+        report, errors, _ = rv.assemble(rv.scan(repo, "en", False, strict=True), [])
+        assert not errors
+        row = by_id(report)[cid]
+        assert row["status"] == "failed" and day in row["evidence"][0]["output"]
+        path = tmp_path / (day + ".json")
+        path.write_text(json.dumps(report), encoding="utf-8")
+        paths.append(path)
+        reports.append(report)
+    delta = ar.compare(*reports)
+    assert [r["check_id"] for r in delta["recurring"]].count(cid) == 1
+    assert not delta["new"] and not delta["fixed"]
+    assert cli("repeat", *paths).returncode == 0
+    assert "2099-01-02" in by_id(reports[1])[cid]["evidence"][0]["output"]
+
+
+def test_unrelated_file_count_does_not_replace_a_missing_ci_finding(tmp_path, gitenv):
+    repo = make_repo(tmp_path / "r", {"one.txt": "one"})
+    before = rv.assemble(rv.scan(repo, "en", False), [])[0]
+    (repo / "two.txt").write_text("two", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "two.txt"], check=True)
+    after = rv.assemble(rv.scan(repo, "en", False), [])[0]
+    delta = ar.compare(before, after)
+    assert any(r["check_id"] == "reliability.ci_configured" for r in delta["recurring"])
+    assert not delta["new"] and not delta["fixed"]
+
+
 def test_skipping_analyzers_does_not_assert_they_are_missing(tmp_path, gitenv, monkeypatch):
     repo = make_repo(tmp_path / "small", {"notes.txt": "sample"})
     monkeypatch.setattr(rv, "detect_tools", lambda *_: pytest.fail("unexpected tool detection"))
