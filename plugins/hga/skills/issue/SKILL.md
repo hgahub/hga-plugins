@@ -175,7 +175,10 @@ before deciding how to recover.
 The optional schema-1 `astra_executions` list records attempts separately from legacy `effort`, `size` and
 token totals. Only a matching local thread's turn metadata can supply observed model and effort. Missing
 or conflicting observations remain null. Cost uses the observed model and a single priced turn when available.
-The child exit code describes the process. Acceptance criteria still need independent evidence.
+The exit code describes the process. A terminal failure event can also fail the task. Startup failures
+that never start Codex do not spend a retry. Check the CLI on PATH (on Windows, use an absolute PATH
+entry for codex.exe or the npm codex.cmd launcher). Error hints use fixed wording to keep raw diagnostics
+out of the run and metrics. Acceptance criteria still need independent evidence.
 
 ### Claude step tool
 

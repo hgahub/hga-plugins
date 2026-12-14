@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -52,7 +54,7 @@ def select(args, base, ambiguous, home, previous):
             reasons.append("public data")
         if ambiguous:
             reasons.append("ambiguous acceptance criteria")
-    attempts = [row for row in previous if row["phase"] == phase]
+    attempts = [row for row in previous if row["phase"] == phase and row["status"] != "could_not_start"]
     if args.validation == "failed":
         last = attempts[-1]["requested_effort"] if attempts else level
         level = LEVELS[min(len(LEVELS) - 1, max(LEVELS.index(level), LEVELS.index(last)) + 1)]
@@ -96,8 +98,45 @@ def observed(home, thread, read_jsonl):
     return None, None
 
 
-def record_result(row, output, home, read_jsonl, api_cost):
+def codex_executable() -> str:
+    if os.name == "nt":
+        # Older shutil.which versions implicitly search the checkout first. npm installs both an
+        # extensionless shell script and a .cmd shim. Only use Windows launchers on the user's PATH.
+        for directory in os.get_exec_path():
+            folder = Path(directory.strip('"'))
+            if not folder.is_absolute():
+                continue
+            for name in ("codex.exe", "codex.cmd", "codex.bat"):
+                path = folder / name
+                if path.is_file():
+                    # Windows may run a batch file through cmd even with shell=False.
+                    if path.suffix != ".exe" and re.search(r"[&|<>^%!]", str(path)):
+                        raise RuntimeError("use a Codex launcher path without cmd metacharacters")
+                    return str(path)
+    else:
+        path = shutil.which("codex")
+        if path:
+            return path
+    raise RuntimeError("Codex CLI not found: check the installation and PATH")
+
+
+def failure_hint(message: str) -> str:
+    """Return only fixed guidance. Diagnostics can include prompts, local paths and credentials."""
+    text = message.lower()
+    if any(key in text for key in ("401", "unauthorized", "login", "log in", "authenticat", "expired token", "api key")):
+        return "check your Codex login and credentials"
+    if any(key in text for key in ("403", "forbidden", "denied", "permission", "access", "not authorized")):
+        return "check your account and model access permissions"
+    if "config" in text or "settings" in text:
+        return "check your Codex configuration and model settings"
+    return ""
+
+
+def record_result(row, output, home, read_jsonl, api_cost, stderr=""):
     threads, usages = [], []
+    hint = ""
+    messages = []
+    unresolved_error = False
     for line in output.splitlines():
         try:
             event = json.loads(line)
@@ -109,9 +148,27 @@ def record_result(row, output, home, read_jsonl, api_cost):
             threads.append(event.get("thread_id"))
         if event.get("type") == "turn.completed":
             usages.append(event.get("usage"))
+            unresolved_error = False
+        if event.get("type") in ("error", "turn.failed"):
+            unresolved_error = True
+            error = event.get("error") or event.get("message")
+            if isinstance(error, dict):
+                error = error.get("message")
+            if isinstance(error, str):
+                hint = failure_hint(error) or hint
+            if event["type"] == "turn.failed":
+                row["status"] = "failed"
         item = event.get("item")
         if event.get("type") == "item.completed" and isinstance(item, dict) and item.get("type") == "agent_message":
-            print(item.get("text", ""), file=sys.stderr)
+            messages.append(item.get("text", ""))
+    if unresolved_error:
+        row["status"] = "failed"
+    if row.get("status") == "failed":
+        advice = hint or failure_hint(stderr) or "check the Codex installation and account settings"
+        print(f"Codex task failed (exit code {row.get('exit_code')}): {advice}", file=sys.stderr)
+    else:
+        for message in messages:
+            print(message, file=sys.stderr)
     if len(threads) != 1:
         return
     model, effort = observed(home, threads[0], read_jsonl)
@@ -131,7 +188,7 @@ def launch(run, row, home, read_jsonl, api_cost):
     prompt = sys.stdin.read()
     if not prompt.strip():
         raise RuntimeError("pipe an explicit task prompt on stdin")
-    argv = ["codex", "exec", "--json", "--model", MODEL, "-c",
+    argv = [codex_executable(), "exec", "--json", "--model", MODEL, "-c",
             f'model_reasoning_effort="{row["requested_effort"]}"', "-"]
     row.update(status="pending", elapsed_s=None, estimated_usd=None, exit_code=None)
     run.state.setdefault("astra_executions", []).append(row)
@@ -139,12 +196,18 @@ def launch(run, row, home, read_jsonl, api_cost):
     start = time.monotonic()
     try:
         result = execute(argv, input=prompt, capture_output=True, encoding="utf-8", errors="replace")
-    except OSError:
+    except OSError as exc:
         row["status"] = "could_not_start"
+        advice = "check the Codex installation"
+        if isinstance(exc, FileNotFoundError):
+            advice += " and PATH"
+        elif isinstance(exc, PermissionError):
+            advice += " and executable permissions"
+        print(f"Could not start Codex: {advice}", file=sys.stderr)
     else:
         row.update(exit_code=result.returncode, status="succeeded" if result.returncode == 0 else "failed")
-        record_result(row, result.stdout, home, read_jsonl, api_cost)
+        record_result(row, result.stdout, home, read_jsonl, api_cost, result.stderr)
     row["elapsed_s"] = round(time.monotonic() - start, 3)
     run.commit()
     print(json.dumps(dict(row, revision=run.revision)))
-    return 0 if row["exit_code"] == 0 else 1
+    return 0 if row["status"] == "succeeded" else 1
