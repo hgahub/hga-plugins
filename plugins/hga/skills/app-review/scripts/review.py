@@ -37,8 +37,8 @@ result is validated with the engine (`app_review.py`). The agent cannot override
 suffix if the name is taken), and renders the comparison with the newest earlier valid report of the same
 repository in that folder. It writes nothing else.
 
-`repeat` compares runs on the same commit: the `script` and `tool` checks must agree (status and summary); the
-differing agent-judged checks are listed by count and `check_id`.
+`repeat` compares runs on the same commit: the `script` and `tool` checks must agree (status, summary and
+failed evidence fingerprints). Differing agent-judged checks are listed by count and `check_id`.
 
 Python standard library only. Exit code: 0 done, 1 invalid catalog, report or agent records (each error printed),
 2 wrong usage, an unreadable file, not a git checkout, or a refused command.
@@ -76,7 +76,7 @@ PLUGIN_ROOT = HERE.parents[2]
 DECIDERS = ("script", "tool", "run", "web", "agent")
 OUT_DIR = PurePosixPath(".hga") / "app-review"
 MAX_TEXT_BYTES = 2_000_000
-MAX_EVIDENCE = 20
+MAX_EVIDENCE = engine.MAX_EVIDENCE
 
 
 class UsageError(Exception):
@@ -432,9 +432,9 @@ def check_credentials(ctx: dict, c: dict) -> dict:
             if not labels_here:
                 continue
             if rel.endswith(".py") and UUID_ASSIGNMENT.fullmatch(line):
-                generated.append(ev_file(rel, n, "Runtime UUID generation, no embedded literal."))
+                generated.append(ev_file(rel, n, engine.UUID_CONTEXT))
             elif test and labels_here == {"password"} and quoted_test_inputs(line):
-                samples.append(ev_file(rel, n, "Quoted password example in test code (masked). Verify its origin."))
+                samples.append(ev_file(rel, n, engine.QUOTED_TEST_CONTEXT))
             else:
                 labels.update(labels_here)
                 hits.append(ev_file(rel, n, "Credential pattern (value masked)."))
@@ -1098,7 +1098,7 @@ def scan(repo: Path, language: str, use_tools: bool = True, strict: bool = False
     date = now_iso()
     ctx = {"repo": repo, "files": files, "tracked_set": set(files), "texts": texts, "sources": sources(files),
            "date": date, "strict": strict}
-    tools = detect_tools(cat) if use_tools else {n: {"installed": False, **{k: s[k] for k in ("purpose", "install", "network")}}
+    tools = detect_tools(cat) if use_tools else {n: {"installed": None, **{k: s[k] for k in ("purpose", "install", "network")}}
                                                 for n, s in cat["analyzers"].items()}
     done = {c["check_id"]: SCRIPT_CHECKS[c["check_id"]](ctx, c) for c in cat["checks"] if c["decided_by"] == "script"}
     for row in done.values():
@@ -1112,7 +1112,11 @@ def scan(repo: Path, language: str, use_tools: bool = True, strict: bool = False
             ctx["scan_root"].mkdir()
             ctx["left_out"] = tracked_copy(repo, files, ctx["scan_root"])
         for c in tool_checks:
-            done[c["check_id"]] = TOOL_CHECKS[c["check_id"]](ctx, c, tools, cat)
+            if use_tools:
+                done[c["check_id"]] = TOOL_CHECKS[c["check_id"]](ctx, c, tools, cat)
+            else:
+                done[c["check_id"]] = record(c, "not_assessed",
+                                             reason="Skipped by --no-tools. Installed analyzers were not checked.")
     checks = [done[c["check_id"]] for c in cat["checks"] if c["check_id"] in done]
     dirty = [ln[3:] for ln in git(repo, "status", "--porcelain", "--untracked-files=no").splitlines() if ln.strip()]
     result = {
@@ -1397,8 +1401,9 @@ def publish(report_path: str, repo: Path, use_previous: bool = True, *, report: 
     if prev:
         cmp = engine.compare(prev[1], report)
         result["previous"] = {"file": prev[0].relative_to(repo).as_posix(), "profiles": cmp["profiles"],
-                              **{k: len(cmp[k]) for k in ("new", "fixed", "unchanged", "other_changes")},
-                              **{f"{k}_ids": [it["check_id"] for it in cmp[k]] for k in ("new", "fixed", "other_changes")}}
+                              **{k: len(cmp[k]) for k in (*engine.FINDING_GROUPS, "unchanged", "other_changes")},
+                              **{f"{k}_ids": sorted({it["check_id"] for it in cmp[k]})
+                                 for k in (*engine.FINDING_GROUPS, "other_changes")}}
     return result
 
 
@@ -1414,10 +1419,11 @@ def repeat(reports: list[dict]) -> dict:
         recs = [next((c for c in r["checks"] if c["check_id"] == cid), None) for r in reports]
         by = cat.get(cid, {}).get("decided_by", "agent")
         statuses = [engine.display_status(c) if c else None for c in recs]
+        changed = len(set(statuses)) > 1 or len({frozenset(engine.fingerprints(c)) for c in recs}) > 1
         if by in ("script", "tool"):
-            if len(set(statuses)) > 1 or len({c and c.get("summary") for c in recs}) > 1:
+            if changed or len({c and c.get("summary") for c in recs}) > 1:
                 deterministic.append({"check_id": cid, "statuses": statuses})
-        elif len(set(statuses)) > 1:
+        elif changed:
             judged.append({"check_id": cid, "decided_by": by, "statuses": statuses})
     return {"reports": len(reports), "same_commit": len(commits) == 1,
             "deterministic_differences": deterministic, "judged_differences": judged}
@@ -1701,7 +1707,8 @@ def main(argv: Optional[list] = None) -> int:
             print(f"wrote {a.output}: {len(data['checks'])} scanned check(s) "
                   + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
             for n, t in data["tools"].items():
-                print(f"  {n}: {t.get('version') if t['installed'] else 'not installed'}")
+                state = "skipped" if a.no_tools else t.get("version") if t["installed"] else "not installed"
+                print(f"  {n}: {state}")
             if data["dirty"]:
                 print(f"note: {len(data['dirty'])} tracked file(s) differ from the commit; the scan read the working tree")
             return 0
@@ -1748,9 +1755,10 @@ def main(argv: Optional[list] = None) -> int:
                 before, after = pv["profiles"]
                 if before != after:
                     print(f"Profile: {before} -> {after}. Status changes are shown separately.")
-                print(f"compared with {pv['file']}: new {pv['new']}, fixed {pv['fixed']}, unchanged {pv['unchanged']}, "
-                      f"other changes {pv['other_changes']}")
-                for k in ("new", "fixed", "other_changes"):
+                groups = (*engine.FINDING_GROUPS, "other_changes")
+                counts = ", ".join(f"{k.replace('_', ' ')} {pv[k]}" for k in groups)
+                print(f"compared with {pv['file']}: {counts}")
+                for k in groups:
                     if pv[f"{k}_ids"]:
                         print(f"  {k.replace('_', ' ')}: {', '.join(pv[f'{k}_ids'])}")
             else:

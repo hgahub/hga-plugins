@@ -468,3 +468,51 @@ def test_exclusion_requires_a_reason_and_cannot_hide_a_failure():
     assert ar.validate(report(dict(only, reason=" ")))
     assert ar.validate(report(rec(status="failed", applicable=False)))
     assert ar.validate(report(rec(status="not_assessed", applicable=0)))
+
+
+def test_same_check_replacement_and_recurrence():
+    def failed(*lines):
+        return rec(status="failed", evidence=[{"kind": "file", "path": "app.py", "line": n} for n in lines])
+
+    old, new = report(failed(1, 2)), report(failed(3, 2, 2))
+    delta = ar.compare(old, new)
+    assert not delta["unchanged"]
+    for key, line in (("fixed", 1), ("recurring", 2), ("new", 3)):
+        row, = delta[key]
+        assert row["location"] == f"app.py:{line}"
+        assert re.fullmatch("[a-f0-9]{64}", row["fingerprint"])
+    assert delta == ar.compare(report(failed(2, 1)), report(failed(2, 3)))
+    assert 'Recurring' in ar.render(new, old)
+    assert 'app.py:1' in ar.render(new, old)
+    assert 'Visszatérő' in ar.render(dict(new, language="hu"), old)
+
+
+@pytest.mark.parametrize("current", [
+    report(), report(rec(status="not_assessed")), report(rec(status="not_assessed", applicable=False)),
+    report(rec(status="informational")), report(rec(status="ok"), profile="cli"),
+])
+def test_unobserved_is_not_a_fix(current):
+    delta = ar.compare(report(rec(status="failed")), current)
+    assert not delta["fixed"] and not delta["new"]
+    assert [r["location"] for r in delta["no_longer_assessed"]] == ["src/app.py:3"]
+
+
+def test_fingerprints_ignore_timing_and_prose_and_do_not_copy_outputs():
+    cmd = {"kind": "command", "command": "run tests", "exit_code": 1, "duration_s": 1, "output": "case x"}
+    url = {"kind": "url", "url": "https://example.org/doc", "retrieved": "2026-01-02"}
+    a = report(rec(status="failed", evidence=[cmd, url]))
+    b = report(rec(status="failed", title="Más", evidence=[dict(url, retrieved="2026-02-03"), dict(cmd, duration_s=8)]))
+    delta = ar.compare(a, b)
+    assert len(delta["recurring"]) == 2 and "case x" not in json.dumps(delta)
+    b["checks"][0]["evidence"][1]["output"] = "case y"
+    changed = ar.compare(a, b)
+    assert len(changed["fixed"]) == len(changed["new"]) == 1
+    assert changed["fixed"][0]["fingerprint"] != changed["new"][0]["fingerprint"]
+
+
+def test_capped_evidence_cannot_prove_a_fix():
+    old = report(rec(status="failed"))
+    now = report(rec(status="failed", evidence=[
+        {"kind": "file", "path": "new.py", "line": n + 1} for n in range(20)]))
+    delta = ar.compare(old, now)
+    assert not delta["fixed"] and len(delta["no_longer_assessed"]) == 1
