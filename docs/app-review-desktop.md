@@ -1,0 +1,87 @@
+# HGA App Review for Desktop
+
+This standalone test package reviews a developer's own Git checkout in a local thread. It ships one
+skill, the shared Python engine and local report assets. It needs Git and Python 3.9+ on PATH.
+It has no server, hooks, sibling skills, setup step, registry writes or background activity.
+See the [privacy policy](hga-app-review-privacy.md) before sharing any output.
+
+## Build or download
+
+Run `python3 scripts/build_app_review.py --output /tmp/hga-desktop` from the repository root.
+On Windows use `py -3 scripts/build_app_review.py --output "$env:TEMP\hga-desktop"`.
+The allowlist, fixed timestamps, permissions, sorted paths, uncompressed entries and LF text
+make identical source inputs reproducible. The version is independent of the full HGA plugin.
+For each change to the package after release, increment the version in
+[plugin.json](../distribution/app-review/plugin.json). If the policy changes, pin its new public
+commit URL and verify it anonymously against the packaged PRIVACY.md.
+
+CI keeps the **HGA-App-Review-Desktop** artifact for 14 days. Extract the Actions wrapper once.
+Keep the inner ZIP and its SHA-256 file together. Verify the digest against the reviewed PR as
+well as the sidecar. A checksum alone cannot authenticate its author.
+
+## Clean installation test
+
+Use an empty local marketplace and a new process-local CODEX_HOME. Never point it at the full
+plugin or your normal profile. This exercises the Desktop runtime when using its bundled Codex
+executable. A CLI install does not switch a running graphical app to this test profile.
+
+In a fresh PowerShell session, from the directory containing the inner ZIP, run the following
+with a local Codex CLI. Close that session afterwards to discard the environment override.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$zip = Get-Item .\HGA-App-Review-1.0.0.zip
+$hash = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash
+if ($hash -ne ((Get-Content "$($zip.FullName).sha256" -Raw) -split '\s+')[0]) { throw 'Checksum mismatch' }
+$test = Join-Path $env:TEMP ("hga-" + [guid]::NewGuid().ToString('N'))
+$env:CODEX_HOME = Join-Path $test 'profile'
+$market = Join-Path $test 'market'
+$index = Join-Path $market '.agents\plugins'
+New-Item -ItemType Directory -Force -Path $index,$env:CODEX_HOME | Out-Null
+Expand-Archive -LiteralPath $zip.FullName -DestinationPath "$market\plugins\hga-app-review"
+$json = '{"name":"hga-desktop-test","interface":{"displayName":"HGA Desktop Test"},"plugins":[{"name":"hga-app-review","source":{"source":"local","path":"./plugins/hga-app-review"},"policy":{"installation":"AVAILABLE","authentication":"ON_INSTALL"},"category":"Developer Tools"}]}'
+[IO.File]::WriteAllText("$index\marketplace.json", $json, [Text.UTF8Encoding]::new($false))
+codex plugin marketplace add $market
+if ($LASTEXITCODE) { throw 'Marketplace registration failed' }
+codex plugin add hga-app-review@hga-desktop-test
+if ($LASTEXITCODE) { throw 'Plugin installation failed' }
+codex plugin list
+```
+
+On macOS use the same marketplace JSON at `market/.agents/plugins/marketplace.json`, unpack the
+verified inner ZIP into `market/plugins/hga-app-review/`, export a fresh CODEX_HOME and use the
+same three Codex commands with the absolute market path. Expect one enabled test plugin. Verify
+`skills/list` resolves `hga-app-review:app-review` from the cache under that profile.
+
+For the user-facing check, use a separate Desktop test profile with the test marketplace installed.
+Confirm the visible name, icon and skill in a new local thread. Use a disposable synthetic checkout
+with an initial Git commit. Record the OS, client build, package hash and observed results.
+
+1. Ask “Review my app in Hungarian. Static checks only. Skip tools, project commands, web and live checks.”
+   Expect HTML and JSON under `.hga/app-review/`, the package version, reasons for skipped checks,
+   no external analyzer probes and no tracked changes. Open the HTML offline.
+2. Add and commit a simple CI workflow in the fixture. Repeat and ask for a comparison.
+   Expect `reliability.ci_configured` in the fixed group. An unassessed check cannot prove a fix.
+3. For an optional analyzer test use harmless stand-ins. Select only Syft and check that other
+   binaries receive no calls, including version probes. Never send real dependency data during this test.
+4. Save sanitized results only. Close the test client and remove only the disposable profile,
+   marketplace, checkout and scratch files. The test does not require an upload.
+
+## Directory readiness
+
+Checked December 14, 2026 against the [Desktop requirements](https://developers.openai.com/plugins/deploy/desktop-only),
+[package format](https://developers.openai.com/plugins/build/plugins),
+[validation rules](https://developers.openai.com/plugins/deploy/submission-errors) and
+[submission process](https://developers.openai.com/plugins/deploy/submission).
+
+- Use the skills-only path with `extensions.com.openai.requires_local_executor` true. There is no
+  local MCP server. If the portal rejects the flag, confirm organization access with OpenAI.
+- Before any upload confirm the intended organization and project, organization owner role or
+  Apps Management Write permission, and verified individual or business identity in
+  [organization settings](https://platform.openai.com/settings/organization/general). Confirm
+  the listing name, support mailbox, policy and evidence with the owner. Account eligibility is unverified.
+- Complete the graphical installation checks and retain a short demonstration with synthetic data.
+  Only with separate approval upload the inner ZIP to the [portal](https://platform.openai.com/plugins).
+  Resolve automated metadata and skill findings, supply requested review materials and disclosures,
+  and review attestations before submission. Submission and publication each require a separate decision.
+  Neither a local schema pass nor CI establishes directory approval.

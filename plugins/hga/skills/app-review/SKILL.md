@@ -94,8 +94,8 @@ for this skill: it needs no configuration and no knowledge base.
    Keep the same profile for repeat runs. Report a profile switch alongside any comparison. A changed
    status across profiles cannot by itself establish a fix or regression.
 2. **Scan.** Use `REV scan <repo> --strict --no-tools -o W/scan.json --language <lang> --profile <profile>`
-   for the local static pass. Omit `--no-tools` when the user has selected the installed analyzers after
-   reviewing their network use. Distinguish skipped tools from missing tools. The scan decides the catalog's `script` checks from the
+   for the local static pass. After reviewing network use, replace `--no-tools` with one `--tool NAME` per approved
+   analyzer. Use the same selection for `REV tools` version probes. Distinguish skipped tools from missing tools. The scan decides the catalog's `script` checks from the
    tracked files and the git history, and the `tool` checks with the installed analyzers; its output lists which
    analyzers it found, with their versions. Tell the user which analyzers were missing and how to install them
    (from the records' reasons) — do not install them. If it notes that tracked files differ from the commit, say

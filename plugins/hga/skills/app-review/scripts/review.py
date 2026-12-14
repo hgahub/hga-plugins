@@ -1,10 +1,10 @@
 """The /hga:app-review run helpers: the check catalog, the deterministic scan, assembling and publishing a report.
 
     python3 review.py catalog  [--json]
-    python3 review.py tools    [--json]
+    python3 review.py tools    [--json] [--tool NAME ...]
     python3 review.py commands <repo> [--json]
     python3 review.py run      <repo> [--timeout S] [--other] [--receipt FILE] [--kind test|build|bench] -- <command…>
-    python3 review.py scan     <repo> -o <scan.json> [--language en] [--profile PROFILE] [--no-tools] [--strict]
+    python3 review.py scan     <repo> -o <scan.json> [--language en] [--profile PROFILE] [--no-tools | --tool NAME ...] [--strict]
     python3 review.py assemble <scan.json> [--agent <agent.json>] [--language en] -o <report.json>
     python3 review.py publish  <report.json> --repo <repo> [--no-previous] [--strict --scan FILE [--receipt FILE]…]
     python3 review.py repeat   <report.json> <report.json> [<report.json>…] [--json]
@@ -12,7 +12,7 @@
 `catalog` checks and prints `../assets/checks.json`: every dimension, at least three checks each, unique IDs.
 
 `tools` finds the supported analyzers on the PATH (OSV-Scanner, Gitleaks or Betterleaks, Syft) and their versions.
-It installs and downloads nothing.
+Desktop skips even version probes unless you select an analyzer with --tool. Repeat for each approved name.
 
 `commands` lists the repository's own test, build and benchmark commands from its manifests. It runs nothing.
 
@@ -73,6 +73,9 @@ import app_review as engine  # noqa: E402  (the report engine, next to this file
 
 CATALOG_PATH = HERE.parent / "assets" / "checks.json"
 PLUGIN_ROOT = HERE.parents[2]
+# Preserve automatic discovery in the full HGA distribution only. A detached skill defaults to no probes.
+FULL_HGA = (PLUGIN_ROOT / ".codex-plugin/plugin.json").is_file() and not (PLUGIN_ROOT / "plugin.json").exists()
+DEFAULT_TOOLS = None if FULL_HGA else ()
 DECIDERS = ("script", "tool", "run", "web", "agent")
 OUT_DIR = PurePosixPath(".hga") / "app-review"
 MAX_TEXT_BYTES = 2_000_000
@@ -216,7 +219,7 @@ def vendored(rel: str) -> bool:
 
 
 def plugin_version() -> str:
-    for manifest in (".claude-plugin", ".codex-plugin"):
+    for manifest in (".", ".claude-plugin", ".codex-plugin"):
         p = PLUGIN_ROOT / manifest / "plugin.json"
         if p.is_file():
             return json.loads(p.read_text(encoding="utf-8"))["version"]
@@ -846,17 +849,24 @@ def run_capture(cmd: list[str], cwd: Optional[Path] = None, timeout: int = 900,
         return 127, "", str(e), time.monotonic() - start
 
 
-def detect_tools(cat: dict) -> dict:
-    out = {}
+def tool_metadata(cat: dict) -> dict:
+    return {name: {"installed": None, **{k: spec[k] for k in ("purpose", "install", "network")}}
+            for name, spec in cat["analyzers"].items()}
+
+
+def detect_tools(cat: dict, selected=DEFAULT_TOOLS) -> dict:
+    out = tool_metadata(cat)
     for name, spec in cat["analyzers"].items():
+        info = out[name]
+        if selected is not None and name not in selected:
+            continue
         path = shutil.which(name)
-        info = {"installed": bool(path), "purpose": spec["purpose"], "install": spec["install"], "network": spec["network"]}
+        info["installed"] = bool(path)
         if path:
             code, so, se, _ = run_capture([path, *spec["version_args"]], timeout=30,
                                           env=NO_SYFT_UPDATE_CHECK if name == "syft" else None)
             m = re.search(r"\d+\.\d+\.\d+", so + se)
             info.update(path=path, version=m.group(0) if m else "unknown")
-        out[name] = info
     return out
 
 
@@ -1088,7 +1098,8 @@ def apply_profile(row: dict, profile: str, files: set) -> None:
             row.update(status="not_assessed", reason=note, confidence="medium")
 
 
-def scan(repo: Path, language: str, use_tools: bool = True, strict: bool = False, profile: str = "generic") -> dict:
+def scan(repo: Path, language: str, use_tools: bool = True, strict: bool = False,
+         profile: str = "generic", selected=DEFAULT_TOOLS) -> dict:
     if profile not in PROFILE_REASONS:
         raise UsageError("unknown application profile")
     before = snapshot(repo) if strict else None
@@ -1098,8 +1109,7 @@ def scan(repo: Path, language: str, use_tools: bool = True, strict: bool = False
     date = now_iso()
     ctx = {"repo": repo, "files": files, "tracked_set": set(files), "texts": texts, "sources": sources(files),
            "date": date, "strict": strict}
-    tools = detect_tools(cat) if use_tools else {n: {"installed": None, **{k: s[k] for k in ("purpose", "install", "network")}}
-                                                for n, s in cat["analyzers"].items()}
+    tools = detect_tools(cat, selected) if use_tools else tool_metadata(cat)
     done = {c["check_id"]: SCRIPT_CHECKS[c["check_id"]](ctx, c) for c in cat["checks"] if c["decided_by"] == "script"}
     for row in done.values():
         apply_profile(row, profile, ctx["tracked_set"])
@@ -1112,11 +1122,12 @@ def scan(repo: Path, language: str, use_tools: bool = True, strict: bool = False
             ctx["scan_root"].mkdir()
             ctx["left_out"] = tracked_copy(repo, files, ctx["scan_root"])
         for c in tool_checks:
-            if use_tools:
-                done[c["check_id"]] = TOOL_CHECKS[c["check_id"]](ctx, c, tools, cat)
+            enabled = [t for t in c["tools"] if tools[t]["installed"] is not None]
+            if enabled:
+                done[c["check_id"]] = TOOL_CHECKS[c["check_id"]](ctx, dict(c, tools=enabled), tools, cat)
             else:
-                done[c["check_id"]] = record(c, "not_assessed",
-                                             reason="Skipped by --no-tools. Installed analyzers were not checked.")
+                reason = "No analyzer selected." if use_tools else "Skipped by --no-tools."
+                done[c["check_id"]] = record(c, "not_assessed", reason=reason + " Installed analyzers were not checked.")
     checks = [done[c["check_id"]] for c in cat["checks"] if c["check_id"] in done]
     dirty = [ln[3:] for ln in git(repo, "status", "--porcelain", "--untracked-files=no").splitlines() if ln.strip()]
     result = {
@@ -1596,6 +1607,13 @@ def strict_errors(repo: Path, report: dict, scan_data: dict, receipts: list) -> 
 
 # --- command line -------------------------------------------------------------------------------------------
 
+def analyzer_options(parser):
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--no-tools", action="store_true", help="skip all analyzer probes and scans")
+    group.add_argument("--tool", action="append", choices=tuple(load_catalog()["analyzers"]),
+                       help="allow only this analyzer (repeat for each approved tool)")
+
+
 def main(argv: Optional[list] = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
@@ -1605,7 +1623,8 @@ def main(argv: Optional[list] = None) -> int:
     sub.required = True
     p = sub.add_parser("catalog")
     p.add_argument("--json", action="store_true")
-    p = sub.add_parser("tools")
+    p = sub.add_parser("tools", allow_abbrev=False)
+    analyzer_options(p)
     p.add_argument("--json", action="store_true")
     p = sub.add_parser("commands")
     p.add_argument("repo")
@@ -1616,13 +1635,13 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--other", action="store_true", help="a command the user named themself, not one `commands` lists")
     p.add_argument("--receipt", help="save a local command receipt outside the repository")
     p.add_argument("--kind", choices=("test", "build", "bench"))
-    p = sub.add_parser("scan")
+    p = sub.add_parser("scan", allow_abbrev=False)
     p.add_argument("--strict", action="store_true", help="bind to HEAD, the index and tracked working bytes")
     p.add_argument("repo")
     p.add_argument("-o", "--output", required=True)
     p.add_argument("--language", default="en")
     p.add_argument("--profile", choices=tuple(PROFILE_REASONS), default="generic", help="application review context")
-    p.add_argument("--no-tools", action="store_true", help="do not look for analyzers (tests)")
+    analyzer_options(p)
     p = sub.add_parser("assemble")
     p.add_argument("scan")
     p.add_argument("--agent", help="the agent's records: {\"checks\": [...]} or a list")
@@ -1663,12 +1682,14 @@ def main(argv: Optional[list] = None) -> int:
                 print(f"{len(cat['checks'])} check(s) · {len(errs)} error(s)")
             return 1 if errs else 0
         if a.cmd == "tools":
-            tools = detect_tools(load_catalog())
+            tools = detect_tools(load_catalog(), () if a.no_tools else a.tool or DEFAULT_TOOLS)
             if a.json:
                 print(json.dumps(tools, ensure_ascii=False, indent=2))
             else:
                 for n, t in tools.items():
-                    state = f"{t['version']} ({t['path']})" if t["installed"] else f"not installed — {t['install']}"
+                    state = "skipped"
+                    if t["installed"] is not None:
+                        state = f"{t['version']} ({t['path']})" if t["installed"] else f"not installed — {t['install']}"
                     print(f"{n} [{t['purpose']}]: {state}")
             return 0
         if a.cmd == "commands":
@@ -1693,7 +1714,7 @@ def main(argv: Optional[list] = None) -> int:
             return 0
         if a.cmd == "scan":
             repo = repo_root(a.repo)
-            data = scan(repo, a.language, not a.no_tools, strict=a.strict, profile=a.profile)
+            data = scan(repo, a.language, not a.no_tools, strict=a.strict, profile=a.profile, selected=a.tool or DEFAULT_TOOLS)
             out = Path(a.output).resolve()
             if out == repo or repo in out.parents:
                 raise UsageError("write the scan outside the repository (the review changes nothing in it but "
@@ -1707,7 +1728,7 @@ def main(argv: Optional[list] = None) -> int:
             print(f"wrote {a.output}: {len(data['checks'])} scanned check(s) "
                   + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
             for n, t in data["tools"].items():
-                state = "skipped" if a.no_tools else t.get("version") if t["installed"] else "not installed"
+                state = "skipped" if t["installed"] is None else t.get("version") if t["installed"] else "not installed"
                 print(f"  {n}: {state}")
             if data["dirty"]:
                 print(f"note: {len(data['dirty'])} tracked file(s) differ from the commit; the scan read the working tree")

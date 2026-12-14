@@ -1112,3 +1112,17 @@ def test_live_scoped_expiring_observation(owned_health, tmp_path):
     assert read(obs).returncode != 0
     assert live(owned_health, "--owner-consent", "--test-data").returncode != 0
     assert source.read_bytes() == original and visits == ["/health"]
+
+
+def test_only_selected_analyzers_are_probed_and_reported(tmp_path, gitenv, monkeypatch):
+    repo = trial_repo(tmp_path)
+    probes = []
+    monkeypatch.setattr(rv.shutil, "which", lambda name: probes.append(name))
+    data = rv.scan(repo, "en", selected=["betterleaks", "syft"])
+    assert sorted(probes) == ["betterleaks", "syft"]
+    assert data["tools"]["osv-scanner"]["installed"] is None
+    assert data["tools"]["betterleaks"]["installed"] is False
+    rows = by_id(data)
+    assert "betterleaks" in rows["security.secrets_in_code"]["reason"]
+    assert "gitleaks" not in rows["security.secrets_in_code"]["reason"]
+    assert "No analyzer selected" in rows["security.dependency_vulnerabilities"]["reason"]
