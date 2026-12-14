@@ -525,6 +525,10 @@ issue comment:
 HGA metrics-record <owner/repo> <n> --difficulty medium --review-rounds 2 --risk standard --size small --effort low
 ```
 
+The record derives first-pass acceptance, unverified criteria and rework from this run's structured done
+review. Only a matching verified step 8 and complete checklist count towards verified issues. Leave missing
+observations unknown. Keep review evidence and session logs local.
+
 `--review-rounds`: the bot rounds, or the local rounds without a bot (1 for low and quick); the done review's rounds
 go in by themselves (`done_review_rounds`, from the evidence record); `--risk`: the run's class (omit
 if `HGA risk` never ran); `--size`: the last `Size:` line's class (omit likewise); `--effort`: step 0's Effort

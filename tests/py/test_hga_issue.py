@@ -2850,6 +2850,146 @@ def test_a_malformed_configuration_still_stops_config(hga, tmp_path, capsys):
 # --- metrics portfolio (--by repo) ---------------------------------------------------------------
 
 
+def test_verified_outcomes_require_current_evidence(hga, ev, tmp_path, monkeypatch, capsys):
+    write(tmp_path / "kb" / "hga.config.json", {"timezone": "UTC"})
+    fake_gh(hga, monkeypatch, pr(A), runs="lint\tcompleted\tsuccess\n")
+    closed = [step("done", 0, 5)] * 13
+    state_file(tmp_path, hga, monkeypatch, steps=closed)
+    data = hga.load_evidence("acme/web-app", 18)
+    data["steps"]["7"] = {"ok": True, "head": A, "pr": 7}
+    hga.save_evidence("acme/web-app", 18, data)
+
+    def snapshot():
+        capsys.readouterr()
+        return record(hga, capsys, "--review-rounds", "4")[1]
+
+    assert snapshot()["verified"] is None
+    assert done_review(hga, tmp_path, "C1 · met · private details\nVERDICT: DONE") == 0
+    assert snapshot()["verified"] is None  # no step 8 yet
+    assert evidence(hga, 8, "--pr", "7") == 0
+    rec = snapshot()
+    assert rec["verified"] is True and rec["first_pass_accepted"] is True
+    assert rec["unverified_criteria"] == rec["rework_rounds"] == 0
+    assert "private details" not in json.dumps(rec)
+    data = ev()
+    data["steps"]["7"]["head"] = B
+    hga.save_evidence("acme/web-app", 18, data)
+    assert snapshot()["verified"] is None
+    data["steps"]["7"]["head"] = A
+    data["steps"]["8"]["head"] = B
+    hga.save_evidence("acme/web-app", 18, data)
+    assert snapshot()["verified"] is None
+    state_file(tmp_path, hga, monkeypatch, start=1)
+    assert all(snapshot()[k] is None for k in hga.OUTCOME_FIELDS)
+
+
+def test_verified_outcomes_partial_exception_and_rework(hga, ev, tmp_path, monkeypatch, capsys):
+    write(tmp_path / "kb" / "hga.config.json", {"timezone": "UTC"})
+    state_file(tmp_path, hga, monkeypatch)
+    fake_gh(hga, monkeypatch, pr(A))
+    monkeypatch.setattr(hga, "issue_criteria", lambda *_: {"C1": "a", "C2": "b", "C3": "c"})
+    text = "C1 · gap · missing\nC2 · not checked · no access\nC3 · deferred · later\nVERDICT: NOT DONE"
+    assert done_review(hga, tmp_path, text) == 1
+    assert done_review(hga, tmp_path, text, "--accepted-by-maintainer") == 0
+    capsys.readouterr()
+    _, rec = record(hga, capsys)
+    assert rec["verified"] is False and rec["first_pass_accepted"] is False
+    assert rec["unverified_criteria"] == 3 and rec["rework_rounds"] == 0
+    fake_gh(hga, monkeypatch, pr(B))
+    assert done_review(hga, tmp_path, "C1 · met · x\nC2 · met · y\nC3 · met · z\nVERDICT: DONE", head=B) == 0
+    capsys.readouterr()
+    _, rec = record(hga, capsys)
+    assert rec["first_pass_accepted"] is False and rec["rework_rounds"] == 1
+    assert rec["unverified_criteria"] == 0 and rec["verified"] is None
+
+
+@pytest.mark.parametrize("head", [A, B])
+def test_verified_outcomes_changed_criteria_keep_first_pass_unknown(hga, ev, tmp_path, monkeypatch, capsys, head):
+    write(tmp_path / "kb" / "hga.config.json", {"timezone": "UTC"})
+    state_file(tmp_path, hga, monkeypatch)
+    fake_gh(hga, monkeypatch, pr(A))
+    monkeypatch.setattr(hga, "issue_criteria", lambda *_: {"C1": "original"})
+    assert done_review(hga, tmp_path, "C1 · gap · missing\nVERDICT: NOT DONE") == 1
+    assert ev()["done_review"]["first_pass_accepted"] is False
+
+    fake_gh(hga, monkeypatch, pr(head))
+    monkeypatch.setattr(hga, "issue_criteria", lambda *_: {"C1": "edited"})
+    for _ in range(2):  # replaying the edited verdict must preserve the unknown observation
+        assert done_review(hga, tmp_path, "C1 · met · tested\nVERDICT: DONE", head=head) == 0
+        capsys.readouterr()
+        _, rec = record(hga, capsys)
+        assert rec["first_pass_accepted"] is None
+        assert rec["rework_rounds"] == (0 if head == A else 1)
+        assert rec["unverified_criteria"] == 0
+        rows = hga.metrics_rows(rec, "run", False, set())
+        summary = hga.portfolio(rows, False)[0]
+        assert summary["first_pass_observations"] == 0 and summary["first_pass_rate"] is None
+
+    state_file(tmp_path, hga, monkeypatch, start=1)
+    assert done_review(hga, tmp_path, "C1 · met · tested\nVERDICT: DONE", head=head) == 0
+    assert ev()["done_review"]["first_pass_accepted"] is True
+
+
+def test_verified_outcomes_portfolio(hga, tmp_path, capsys):
+    root = tmp_path / "kb" / "metrics" / "acme"
+    rec = a_record(verified=True, closure="verified_complete", first_pass_accepted=True,
+                   rework_rounds=0, unverified_criteria=0, tokens=tok(2000000, 0),
+                   models={"claude-opus-5-5": tok(1000000, 0), "gpt-6.2-sol": tok(1000000, 0)},
+                   astra_executions=[{"observed_model": "astra", "estimated_usd": 0.25, "extra": "private"}])
+    write(root / "one.json", rec)
+    write(root / "two.json", dict(rec, rework_rounds=2, first_pass_accepted=False))
+    write(root / "three.json", dict(rec, repo="acme/api"))
+    rows, _ = metrics_out(hga, capsys, "--cost")
+    assert "private" not in json.dumps(rows)
+    assert all(r["verified"] is None for r in rows if r["kind"] != "run")
+    web, api, total = metrics_out(hga, capsys, "--by", "repo", "--cost")[0]
+    assert web["verified_issues"] == 1 and total["verified_issues"] == 2
+    assert web["first_pass_rate"] == 0.5 and total["rework_rounds"] == 2
+    assert api["unverified_criteria"] == 0
+    assert total["cost_per_verified_issue_usd_est"] == 9.375
+    write(root / "failure.json", dict(rec, verified=False, first_pass_accepted=False, unverified_criteria=1))
+    total = metrics_out(hga, capsys, "--by", "repo", "--cost")[0][-1]
+    assert total["cost_per_verified_issue_usd_est"] == 12.5 and total["unverified_criteria"] == 1
+    write(root / "legacy.json", a_record())
+    assert metrics_out(hga, capsys, "--by", "repo", "--cost")[0][-1]["cost_per_verified_issue_usd_est"] is None
+
+
+@pytest.mark.parametrize("changes", [
+    {"models": {"unknown": tok(1, 0), "claude-opus-5-5": tok(1, 0)}, "tokens": tok(2, 0)},
+    {"models": {}, "tokens": None},
+    {"astra_executions": [{"observed_model": "unknown", "estimated_usd": None}]},
+    {"astra_executions": [{"observed_model": None, "estimated_usd": 1}]},
+    {"verified": False}, {"verified": None}, {"finished": False}, {"closure": "report_sent"},
+])
+def test_verified_outcomes_unknown_cost(hga, changes):
+    rec = a_record(verified=True, closure="verified_complete", unverified_criteria=0)
+    rec.update(changes)
+    rows = hga.metrics_rows(rec, "run", True, set())
+    summary = hga.portfolio(rows, True)[0]
+    assert summary["cost_per_verified_issue_usd_est"] is None
+    assert summary["first_pass_rate"] is None and summary["unverified_criteria"] == 0
+
+
+def test_verified_outcomes_no_price_or_observation(hga):
+    rec = a_record(tokens=tok(1, 0), models={"unpriced": tok(1, 0)})
+    row = hga.metrics_rows(rec, "run", True, set())[0]
+    assert row["api_cost_usd_est"] is row["observed_cost_usd_est"] is None
+    summary = hga.portfolio([row], True)[0]
+    assert summary["verified_issues"] is None and summary["unverified_criteria"] is None
+    assert summary["rework_rounds"] is None and summary["first_pass_observations"] == 0
+
+
+def test_verified_outcomes_astra_only_and_private_fields(hga):
+    launch = {"observed_model": "model", "estimated_usd": 0.13, "log": "private"}
+    state = {"startedAt": ms(0), "astra_executions": [launch]}
+    rec = hga.metrics_record(state, "acme/api", 7, [], hga._ms(ms(3)), None, None, 15)
+    assert "private" not in json.dumps(rec)
+    row = hga.metrics_rows(rec, "run", True, set())[0]
+    assert row["observed_cost_usd_est"] == 0.13 and row["api_cost_usd_est"] is None
+    rec["sessions"] = ["missing"]
+    assert hga.metrics_rows(rec, "run", True, set())[0]["observed_cost_usd_est"] is None
+
+
 def portfolio_kb(tmp_path):
     m = metrics_kb(tmp_path)
     # a second web-app run with one review round and a shorter lead time, and an aborted run (an old marker)

@@ -31,6 +31,10 @@ own `usage` field names.
 | `difficulty` | `easy` / `medium` / `hard` as reported in step 12, or `null`. |
 | `review_rounds` | The review's rounds (bot rounds, or local review rounds), or `null`. |
 | `done_review_rounds` | The fresh-context done review's rounds (step 8, #141), from the evidence record; `null` when this run recorded none (an acceptance of an earlier run's review moves no round), absent in older records. |
+| `first_pass_accepted` | Boolean for the first well-formed round-one verdict in this run and PR. Unknown if the observation is missing or the criteria changed. |
+| `unverified_criteria`, `rework_rounds` | Latest valid review's count of gap, deferred and unchecked criteria, and additional done-review rounds after the first. Same-head retries and maintainer acceptance add no round. |
+| `verified` | True for a fully closed checklist with matching PR, head and passing step 8 DONE evidence. False for NOT DONE, including an exception. Otherwise unknown. |
+| `astra_executions` | Optional launch metadata and recorded API estimates. Missing observations stay null. |
 | `risk` | The change's risk class from `hga_issue.py risk` (`low`, `standard`, `high`), or `null`. Absent in older records. |
 | `size` | The change's size class from `hga_issue.py risk` (`small`, `medium`, `large`), or `null`. Absent in older records. |
 | `effort` | The issue's Effort field at the start (`low`, `medium`, `high`), the triage's prediction to compare with `size` and `difficulty`; `null` if not set. Absent in older records. |
@@ -48,6 +52,19 @@ under the pause threshold on both sides, so per section they need not add up to 
 to an earlier step (a fix during the review) counts in the section running at the time. A section whose steps
 have no times (records from before the pane kept step times) gets an empty window.
 
+**Verified outcomes.** Only run rows carry the four outcome fields. Older records and missing reviews
+stay unknown. The snapshot uses local evidence at recording time. It does not poll GitHub. Keep session
+logs, prompts, review text and individual decisions local.
+
+`metrics --by repo` shows first-pass acceptance among observed initial verdicts, the sample size,
+sums of known unverified criteria and rework rounds across runs, and distinct verified (repository, issue)
+pairs. Empty samples stay unknown. With `--cost`, `api_cost_usd_est` remains the priced token subtotal.
+The run's `observed_cost_usd_est` combines fully priced model totals and the separate recorded Astra
+launch estimates. It covers only the sources attached to the run. The portfolio divides all selected
+attempts' observed cost, including failed attempts, by distinct verified issues. A marker, unknown
+verification, missing observation or price, or no verified issue leaves `cost_per_verified_issue_usd_est`
+unknown (JSON null, CSV blank, terminal dash). Use a period with complete coverage for comparisons.
+
 **Run markers.** A marker is a schema-1 record with `stage: "started"` and only `schema`, `stage`, `repo`,
 `issue`, `verb`, `started_at`, `ended_at` (`null`), `finished` (`false`), `recorded_at` and `sessions`; every
 other field is absent. A reader that does not know `stage` sees an unfinished run without times. `hga_issue.py
@@ -57,5 +74,4 @@ marker older than 24 hours (`--stale-hours`), `open` for a younger one, and none
 with a record is the same run, and is not counted again.
 
 **Five-hour usage is account-wide.** Every session of the account moves it, parallel ones included, so the
-difference between `start` and `end` is context for the period, never the issue's own cost. The issue's cost
-is in `tokens` and `models`.
+difference between `start` and `end` is context for the period, never the issue's own cost. See the observed sources above for issue cost.
