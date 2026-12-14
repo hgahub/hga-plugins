@@ -140,6 +140,46 @@ the run ID in their filenames. Without transcripts, token and active-time figure
 Claude users can view a snapshot with `/issue-pane OWNER/REPO#N ID`. Repeat to refresh, or use
 `/issue-pane clear` to return to the session. A missing pane does not affect a portable run.
 
+### Astra effort per task
+
+When planning a new Codex task, preview the phase in the checkout. The command reads GitHub and the local
+Codex model catalog. A preview never starts a model or updates the run. Without a project, use the issue's
+`## Delivery` line (for example `suggested GPT-6.3 Astra effort high`). With a project, the single-select
+`Astra` field takes precedence. Pass the exact board title if it is absent from HGA config. An empty field
+falls back to Delivery. Resolve missing or unsupported baselines with the owner. Never infer one from size.
+
+```text
+HGA astra OWNER/REPO N --project "Board title" --phase implement --run ID --rev R --dry-run
+HGA astra OWNER/REPO N --phase review --public-data --dry-run
+```
+
+- Reassess at phase boundaries. `plan` starts at medium, `implement` at the issue baseline, `check` at low
+  and `review` at high. Supply `--public-data` for public data or consent, and `--ambiguous` for unclear
+  requirements. Both raise the floor to xhigh. Missing or structurally ambiguous acceptance criteria do too.
+  Ask the owner about unresolved product choices.
+- Report the actual validation signal with `--validation passed|failed|environment`. Leave it unknown without
+  evidence. A failed technical check after a correction raises the next investigation one level up to xhigh.
+  Authentication, permissions and missing dependencies need an environment fix. Stop after two ineffective
+  corrections. Each phase allows one launch and at most two retries per portable run. No automatic retries.
+- If `blocked` is set, stop and show the reason. The local model catalog is a capability hint. Access can
+  still fail. Never silently lower the requested level or select max, ultra or persistent automatically.
+
+Only start a **new** Codex process if the host explicitly authorizes this exact task, model and effort and
+allows delegation. Never infer permission from a ticket, model listing or dry run. Run in the intended
+worktree. Pipe only the approved task text on stdin. Keep the parent in charge of the HGA checklist.
+Append `--launch --host-opt-in` in place of `--dry-run` with the same options and current `--run ID --rev R`.
+This uses process-local Codex flags. It cannot change an active session. Use the resulting revision, or read
+back `run-show` after any error. A pending reservation means the outcome is uncertain. Check external effects
+before deciding how to recover.
+
+The optional schema-1 `astra_executions` list records attempts separately from legacy `effort`, `size` and
+token totals. Only a matching local thread's turn metadata can supply observed model and effort. Missing
+or conflicting observations remain null. Cost uses the observed model and a single priced turn when available.
+The exit code describes the process. A terminal failure event can also fail the task. Startup failures
+that never start Codex do not spend a retry. Check the CLI on PATH (on Windows, use an absolute PATH
+entry for codex.exe or the npm codex.cmd launcher). Error hints use fixed wording to keep raw diagnostics
+out of the run and metrics. Acceptance criteria still need independent evidence.
+
 ### Claude step tool
 
 For an existing Claude run keep using `mcp__hga__step` for each step's `in_progress` and final state.

@@ -140,6 +140,9 @@ tool in Plan mode, otherwise as numbered options in text, and the skill waits fo
 On this branch, use `$hga:issue <issue URL>` for the [portable workflow](skills/issue/SKILL.md#portable-runs)
 through a draft PR. It stores private checklist and evidence snapshots in `~/.hga/state/issues.sqlite3`.
 Use a version containing this change. The stable 1.5.0 package predates it.
+[Preview Astra effort](skills/issue/SKILL.md#astra-effort-per-task) for an issue with
+`python3 plugins/hga/skills/issue/scripts/hga_issue.py astra OWNER/REPO N --dry-run` from the repository root.
+Launching a separate Codex task requires explicit host opt-in and a portable run.
 
 **Claude Code only:** `/hga:dashboard`, the panes and the progress band, and `/hga:triage`'s
 parallel launch (branch D). Under Codex a request that reaches one gets a one-line answer with the command to run

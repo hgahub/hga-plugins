@@ -183,3 +183,276 @@ def test_portable_pr_requires_confirmed_draft(portable, hga, monkeypatch, tmp_pa
     with pytest.raises(RuntimeError, match="draft"):
         hga.verify_step(old, 7)
     portable("step", *step, run=run, rev=2)
+
+
+@pytest.fixture
+def astra(portable, hga, tmp_path, monkeypatch):
+    home = tmp_path / "codex"
+    home.mkdir()
+    monkeypatch.setenv("CODEX_HOME", str(home))
+    (home / "models_cache.json").write_text(json.dumps({"models": [{
+        "slug": "gpt-6.3-astra", "supported_reasoning_levels": [
+            {"effort": level} for level in ("low", "medium", "high", "xhigh", "max", "ultra")]}]}))
+    issue = {"body": "## Acceptance criteria\n1. Test it\n## Delivery\nsize L · suggested GPT-6.3 Astra effort high."}
+    monkeypatch.setattr(hga, "rest_issue_row", lambda *_: issue)
+    return issue, home
+
+
+def test_astra_board_baseline_and_dry_run(astra, portable, hga, monkeypatch):
+    def board(query, **params):
+        assert params["field"] == "Astra" and params["num"] == 17
+        return {"repository": {"issue": {"projectItems": {"nodes": [
+            {"project": {"title": name}, "fieldValueByName": {"name": value}}
+            for name, value in (("other", "xhigh"), ("pilot", "medium"))]}}}}
+    monkeypatch.setattr(hga, "gql", board)
+    plan = json.loads(portable("astra", "--project", "pilot", "--dry-run"))
+    assert plan["baseline"] == plan["requested_effort"] == "medium"
+    assert plan["dry_run"] and plan["observed_model"] is None and plan["observed_effort"] is None
+    assert json.loads(portable("run-list")) == []
+
+
+@pytest.mark.parametrize("args,expected", [
+    ([], "high"), (["--phase", "check"], "low"), (["--phase", "plan"], "medium"),
+    (["--public-data"], "xhigh"), (["--ambiguous"], "xhigh"), (["--validation", "failed"], "xhigh"),
+])
+def test_astra_phase_and_risk(astra, portable, args, expected):
+    plan = json.loads(portable("astra", *args))
+    assert plan["requested_effort"] == expected
+    assert plan["requested_model"] == "gpt-6.3-astra" and plan["reasons"]
+
+
+def test_astra_missing_criteria_and_invalid_baseline(astra, portable):
+    issue, _ = astra
+    issue["body"] = "## Delivery\nAstra effort low"
+    assert json.loads(portable("astra"))["requested_effort"] == "xhigh"
+    issue["body"] = "## Delivery\nAstra effort ultra"
+    assert "baseline" in portable("astra", code=4)
+    issue["body"] = "## Delivery\nsize M"
+    assert "baseline" in portable("astra", code=4)
+
+
+@pytest.mark.parametrize("models", [[], [{"slug": "gpt-6.3-astra", "supported_reasoning_levels": [{"effort": "low"}]}]])
+def test_astra_unsupported_never_launches(astra, portable, models):
+    _, home = astra
+    (home / "models_cache.json").write_text(json.dumps({"models": models}))
+    run = json.loads(portable("run-start"))["run"]
+    assert "unavailable" in portable("astra", "--launch", "--host-opt-in", run=run, rev=1, code=4)
+    assert json.loads(portable("run-show", run=run))["revision"] == 1
+
+
+def test_astra_explicit_consent(astra, portable):
+    run = json.loads(portable("run-start"))["run"]
+    assert "host-opt-in" in portable("astra", "--launch", run=run, rev=1, code=4)
+    assert "--run" in portable("astra", "--launch", "--host-opt-in", code=4)
+    assert json.loads(portable("astra", "--host-opt-in", run=run, rev=1))["dry_run"]
+    assert json.loads(portable("run-show", run=run))["revision"] == 1
+
+
+def test_astra_launch_retry_limit_and_legacy_metrics(astra, portable, hga, monkeypatch):
+    import io
+    from pathlib import Path
+    import astra_effort
+    _, home = astra
+    run = json.loads(portable("run-start"))["run"]
+    launches = []
+    thread = "12345678-1234-1234-1234-123456789abc"
+    events = [{"type": "thread.started", "thread_id": thread}]
+    def execute(argv, **kwargs):
+        launches.append(argv)
+        assert kwargs["input"] == "private prompt"
+        return subprocess.CompletedProcess(argv, 0, json.dumps(events[0]) + "\n", "")
+
+    monkeypatch.setattr(astra_effort, "codex_executable", lambda: sys.executable)
+    monkeypatch.setattr(astra_effort, "execute", execute)
+    args = ["astra", "--launch", "--host-opt-in"]
+    for attempt in range(3):
+        monkeypatch.setattr(sys, "stdin", io.StringIO("private prompt"))
+        if attempt == 1:
+            (home / "sessions").mkdir()
+            context = {"type": "turn_context", "payload": {"model": "actual-model", "effort": "medium"}}
+            (home / "sessions" / f"rollout-date-{thread}.jsonl").write_text(json.dumps(context))
+            args.extend(["--validation", "failed"])
+        result = json.loads(portable(*args, run=run, rev=1 + 2 * attempt))
+        assert result["revision"] == 3 + 2 * attempt
+        assert result["retry"] == attempt
+    assert "retry limit" in portable(*args, run=run, rev=7, code=4)
+    assert "stale revision" in portable(*args, run=run, rev=1, code=4)
+    assert len(launches) == 3 and 'model_reasoning_effort="xhigh"' in launches[1]
+    assert "gpt-6.3-astra" in launches[0] and not (home / "config.toml").exists()
+    path = portable("metrics-record", "--effort", "low", "--size", "large", run=run, rev=7)
+    rec = json.loads(Path(path).read_text())
+    assert rec["schema"] == 1 and rec["effort"] == "low" and rec["size"] == "large"
+    first, second, _ = rec["astra_executions"]
+    assert first["observed_effort"] is None and first["observed_model"] is None
+    assert second["requested_effort"] == "xhigh" and second["observed_effort"] == "medium"
+    assert second["observed_model"] == "actual-model" and second["exit_code"] == 0
+    assert "private prompt" not in portable("run-show", run=run)
+    assert "private prompt" not in json.dumps(rec)
+    legacy = {key: value for key, value in rec.items() if key != "astra_executions"}
+    assert hga.metrics_rows(rec, "test", False, set()) == hga.metrics_rows(legacy, "test", False, set())
+
+
+def test_astra_environment_and_explicit_gate_failure(astra, portable):
+    run = json.loads(portable("run-start"))["run"]
+    assert "environment" in portable("astra", "--validation", "environment", "--launch",
+                                     "--host-opt-in", run=run, rev=1, code=4)
+    assert json.loads(portable("astra", "--phase", "check", "--validation", "failed"))["requested_effort"] == "medium"
+
+
+@pytest.mark.parametrize("exit_code", [None, 1])
+def test_astra_failed_launch_keeps_unknowns(astra, portable, monkeypatch, exit_code):
+    import io
+    import astra_effort
+    run = json.loads(portable("run-start"))["run"]
+
+    def fail(argv, **kwargs):
+        if exit_code is None:
+            raise FileNotFoundError("missing executable")
+        return subprocess.CompletedProcess(argv, exit_code, "invalid telemetry\n", "sensitive error")
+
+    monkeypatch.setattr(astra_effort, "codex_executable", lambda: sys.executable)
+    monkeypatch.setattr(astra_effort, "execute", fail)
+    monkeypatch.setattr(sys, "stdin", io.StringIO("private instruction"))
+    portable("astra", "--launch", "--host-opt-in", run=run, rev=1, code=1)
+    raw = portable("run-show", run=run)
+    assert "private instruction" not in raw and "sensitive error" not in raw
+    row, = json.loads(raw)["state"]["astra_executions"]
+    assert row["exit_code"] == exit_code and row["estimated_usd"] is None
+    assert row["observed_model"] is None and row["observed_effort"] is None
+    assert row["status"] == ("failed" if exit_code else "could_not_start")
+    assert json.loads(portable("astra", run=run, rev=3))["retry"] == (0 if exit_code is None else 1)
+
+
+def test_astra_pending_reservation_and_missing_catalog(astra, portable):
+    from issue_state import Run
+    _, home = astra
+    run = json.loads(portable("run-start"))["run"]
+    (home / "models_cache.json").unlink()
+    plan = json.loads(portable("astra", run=run, rev=1))
+    assert "unavailable" in plan["blocked"]
+    pending = Run.read(ISSUE[0], 17, run)
+    pending.state["astra_executions"] = [{"phase": "implement", "status": "pending"}]
+    pending.commit()
+    assert "unresolved" in portable("astra", "--launch", "--host-opt-in", run=run, rev=2, code=4)
+
+
+def test_astra_cost_uses_observed_model_and_matching_thread_only(astra, portable, hga):
+    import astra_effort
+    _, home = astra
+    sessions = home / "sessions"
+    sessions.mkdir()
+    thread = "12345678-1234-1234-1234-123456789abc"
+    event = {"type": "turn_context", "payload": {"model": "reported", "effort": "high"}}
+    (sessions / f"rollout-date-{thread}.jsonl").write_text(json.dumps(event))
+    (sessions / "rollout-unrelated.jsonl").write_text(json.dumps(dict(event, payload={"model": "other"})))
+    output = "\n".join(map(json.dumps, [
+        {"type": "thread.started", "thread_id": thread},
+        {"type": "turn.completed", "usage": {"input_tokens": 12, "cached_input_tokens": 3, "output_tokens": 4}},
+    ]))
+
+    def cost(model, tok):
+        assert model == "reported"
+        assert tok == {"input_tokens": 9, "cache_read_input_tokens": 3, "output_tokens": 4}
+        return 0.0001
+
+    row = {}
+    astra_effort.record_result(row, output, home, hga.read_jsonl, cost)
+    assert row == {"observed_model": "reported", "observed_effort": "high", "estimated_usd": 0.0001}
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="real Windows npm-style launcher")
+def test_astra_windows_cmd_only(astra, portable, tmp_path, monkeypatch):
+    import io
+
+    folder = tmp_path / "npm bin"
+    folder.mkdir()
+    # Mimic npm's forwarding of all arguments. No installed Codex or inference needed.
+    (folder / "codex.cmd").write_text('@echo off\n@"%HGA_TEST_PYTHON%" "%~dp0check.py" %*\n')
+    (folder / "check.py").write_text(
+        "import sys\n"
+        "assert sys.argv[1:] == ['exec', '--json', '--model', 'gpt-6.3-astra', '-c', "
+        "'model_reasoning_effort=\"high\"', '-']\n"
+        "assert sys.stdin.read() == 'private & <input> %PATH% | (test)'\n")
+    monkeypatch.setenv("HGA_TEST_PYTHON", sys.executable)
+    monkeypatch.setenv("PATH", str(folder))
+    monkeypatch.setattr(sys, "stdin", io.StringIO("private & <input> %PATH% | (test)"))
+    run = json.loads(portable("run-start"))["run"]
+    result = json.loads(portable("astra", "--launch", "--host-opt-in", run=run, rev=1))
+    assert result["status"] == "succeeded" and result["exit_code"] == 0
+
+
+def test_astra_missing_cli_does_not_spend_attempt(astra, portable, tmp_path, monkeypatch):
+    import io
+    import astra_effort
+
+    run = json.loads(portable("run-start"))["run"]
+    monkeypatch.setenv("PATH", str(tmp_path))
+    monkeypatch.setattr(sys, "stdin", io.StringIO("private"))
+    monkeypatch.setattr(astra_effort, "execute", lambda *a, **k: pytest.fail("launched without Codex"))
+    assert "PATH" in portable("astra", "--launch", "--host-opt-in", run=run, rev=1, code=4)
+    assert json.loads(portable("run-show", run=run))["revision"] == 1
+
+
+@pytest.mark.parametrize("failure,expected", [
+    (PermissionError("private path"), "permission"),
+    (FileNotFoundError("private path"), "PATH"),
+    (OSError("private path"), "installation"),
+    (("", "401 Unauthorized: private token"), "login"),
+    (("", "error loading config.toml: private path"), "configuration"),
+    (('{"type":"error","message":"403 forbidden private value"}', ""), "access"),
+    (('{"type":"turn.failed","error":{"message":"login expired private"}}', "generic"), "login"),
+    (("unparsed private output", "private diagnostic"), "exit code 1"),
+])
+def test_astra_safe_failure_hint(astra, portable, monkeypatch, failure, expected):
+    import io
+    from pathlib import Path
+    import astra_effort
+
+    def fail(argv, **kwargs):
+        if isinstance(failure, OSError):
+            raise failure
+        output, error = failure
+        return subprocess.CompletedProcess(argv, 1, output, error)
+
+    monkeypatch.setattr(astra_effort, "codex_executable", lambda: sys.executable)
+    monkeypatch.setattr(astra_effort, "execute", fail)
+    monkeypatch.setattr(sys, "stdin", io.StringIO("private prompt"))
+    run = json.loads(portable("run-start"))["run"]
+    output = portable("astra", "--launch", "--host-opt-in", run=run, rev=1, code=1)
+    assert expected in output
+    assert "private" not in output
+    assert "private" not in portable("run-show", run=run)
+    assert "private" not in Path(portable("metrics-record", run=run, rev=3)).read_text()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows launcher selection")
+def test_astra_windows_launcher_safety(astra, tmp_path, monkeypatch):
+    import astra_effort
+
+    folder = tmp_path / "unsafe&path"
+    folder.mkdir()
+    monkeypatch.setenv("PATH", str(folder))
+    (folder / "codex.cmd").touch()
+    with pytest.raises(RuntimeError, match="metacharacters"):
+        astra_effort.codex_executable()
+    (folder / "codex.exe").touch()
+    assert astra_effort.codex_executable() == str(folder / "codex.exe")
+
+
+def test_astra_terminal_error_overrides_zero_exit(astra, portable, monkeypatch):
+    import io
+    import astra_effort
+
+    events = [
+        {"type": "item.completed", "item": {"type": "agent_message", "text": "private partial output"}},
+        {"type": "turn.failed", "error": {"message": "invalid configuration: private data"}},
+    ]
+    result = subprocess.CompletedProcess([], 0, "\n".join(map(json.dumps, events)), "")
+    monkeypatch.setattr(astra_effort, "codex_executable", lambda: sys.executable)
+    monkeypatch.setattr(astra_effort, "execute", lambda *a, **k: result)
+    monkeypatch.setattr(sys, "stdin", io.StringIO("private prompt"))
+    run = json.loads(portable("run-start"))["run"]
+    output = portable("astra", "--launch", "--host-opt-in", run=run, rev=1, code=1)
+    assert "configuration" in output and "private" not in output
+    row, = json.loads(portable("run-show", run=run))["state"]["astra_executions"]
+    assert row["exit_code"] == 0 and row["status"] == "failed"

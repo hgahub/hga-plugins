@@ -3,6 +3,8 @@ measurement, bot review requests and waiting, dependencies and triage.
 
 Subcommands (GitHub calls go through the `gh` CLI; standard library only):
 
+  astra <owner/repo> <n> [--project TITLE] [--phase PHASE] [--dry-run | --launch --host-opt-in --run ID --rev N]
+      Preview effort by default. Launch only with an explicit prompt on stdin and approval for this task.
   run-start <owner/repo> <n> [--verb implement]
   run-list <owner/repo> <n>
   run-show <owner/repo> <n> --run ID [--rev N] [--projection]
@@ -1395,6 +1397,7 @@ def metrics_record(state: dict, repo: str, num: int, sessions: list[str], end: d
         "risk": risk,
         "size": size,
         "effort": effort,
+        **({"astra_executions": state["astra_executions"]} if state.get("astra_executions") else {}),
         "elapsed": elapsed(start, end),
         "tokens": total,
         "models": models,
@@ -4127,7 +4130,41 @@ def record_evidence(a, num, data):
     return run.commit()
 
 
+def cmd_astra(a) -> int:
+    import astra_effort
+
+    run = getattr(a, "portable", None)
+    if a.launch and not a.host_opt_in:
+        raise RuntimeError("launch needs explicit --host-opt-in for this invocation")
+    if a.launch and not run:
+        raise RuntimeError("launch needs a portable --run and --rev")
+    body = rest_issue_row(a.repo, a.num).get("body") or ""
+    project = project_name(a)
+    value = None
+    if project:
+        owner, name = split_repo(a.repo)
+        issue = gql(ITEMS_Q, owner=owner, name=name, num=a.num, field="Astra")["repository"]["issue"]
+        item = board_item(issue or {}, project)
+        if not item:
+            raise RuntimeError("cannot find the issue on the requested project")
+        value = (item.get("fieldValueByName") or {}).get("name")
+    base = astra_effort.baseline(value, body)
+    ambiguous = a.ambiguous
+    try:
+        acceptance_criteria(body)
+    except ValueError:
+        ambiguous = True
+    home = codex_sessions_dir().parent
+    history = run.state.get("astra_executions", []) if run else []
+    plan = astra_effort.select(a, base, ambiguous, home, history)
+    if not a.launch:
+        print(json.dumps(dict(plan, dry_run=True)))
+        return 0
+    return astra_effort.launch(run, plan, home, read_jsonl, api_cost)
+
+
 PORTABLE_HANDLERS = {
+    "astra": cmd_astra,
     "gate": cmd_gate, "evidence": cmd_evidence, "done-review": cmd_done_review,
     "review-wait": cmd_review_wait, "metrics-start": cmd_metrics_start, "metrics-record": cmd_metrics_record,
 }
@@ -4274,6 +4311,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("repo")
     p.add_argument("--project")
     p.add_argument("--json", action="store_true", help="machine output (the hga plugin's triage panel)")
+    p = sub.add_parser("astra", allow_abbrev=False, help="preview a task's Astra effort or opt into one new Codex execution")
+    p.add_argument("repo")
+    p.add_argument("num", type=int)
+    p.add_argument("--project", help="project title for the Astra single-select field")
+    p.add_argument("--phase", choices=("plan", "implement", "check", "review"), default="implement")
+    p.add_argument("--public-data", action="store_true")
+    p.add_argument("--ambiguous", action="store_true", help="criteria need clarification")
+    p.add_argument("--validation", choices=("unknown", "passed", "failed", "environment"), default="unknown")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--dry-run", action="store_true", help="preview only (default)")
+    mode.add_argument("--launch", action="store_true", help="read a prompt from stdin and start codex exec")
+    p.add_argument("--host-opt-in", action="store_true", help="host authorizes this launch only")
     for name in ("run-start", "run-list", "run-show", "step"):
         p = sub.add_parser(name)
         p.add_argument("repo")
