@@ -128,12 +128,35 @@ function display(data, kind) {
   $("feedback").textContent = $("url").value = "";
   $("url").hidden = true;
 }
+// Construct a draft only after consent. Never include report data or the current URL.
+function updateReply() {
+  const first = $("first").value;
+  const completed = first === "yes";
+  $("rating").hidden = !completed;
+  if (!completed) $("useful").value = "";
+  const useful = completed ? $("useful").value : "na";
+  const reply = first && useful ? `HGA1 first=${first} useful=${useful}` : "";
+  $("reply").textContent = reply || "Choose your answers above.";
+  $("opt-in").disabled = !reply;
+  const mail = $("email-draft");
+  mail.hidden = !reply || !$("opt-in").checked;
+  if (mail.hidden) mail.removeAttribute("href");
+  else mail.href = "mailto:hga.posta@gmail.com?subject=HGA%20App%20Review&body=" + encodeURIComponent(reply);
+}
+$("survey").onchange = (event) => {
+  if (event.target !== $("opt-in")) $("opt-in").checked = false;
+  updateReply();
+};
+$("survey").onsubmit = (event) => event.preventDefault();
+
 function route() {
+  $("survey").reset();
+  updateReply();
   const hash = location.hash;
   let page = "invalid";
   try {
     if (!hash || hash === "#home") page = "home";
-    else if (hash === "#share" || hash === "#method") page = hash.slice(1);
+    else if (["#share", "#method", "#install", "#limits", "#respond"].includes(hash)) page = hash.slice(1);
     else {
       if (hash === "#example")
         display(

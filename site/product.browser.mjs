@@ -1,0 +1,83 @@
+// Serve only the static pilot files in an isolated browser, including its production headers.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+const { chromium } = await import(pathToFileURL(process.argv[2]));
+const read = (file) => readFileSync(new URL("./public/" + file, import.meta.url), "utf8");
+const headers = Object.fromEntries(read("_headers").trim().split(/\r?\n/).slice(1).map((line) => {
+  const i = line.indexOf(":");
+  return [line.slice(0, i).trim(), line.slice(i + 1).trim()];
+}));
+const origin = "http://127.0.0.1:8764";
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  const page = await browser.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.setDefaultTimeout(4000);
+  const assets = new Map([["/", "text/html"], ["/app.mjs", "text/javascript"],
+    ["/disclosure.mjs", "text/javascript"], ["/style.css", "text/css"]]);
+  await page.route("**/*", (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (req.method() !== "GET" || req.url() !== origin + path || !assets.has(path)) {
+      errors.push("Unexpected request");
+      return route.abort();
+    }
+    return route.fulfill({ contentType: assets.get(path) + "; charset=utf-8", headers,
+      body: read(path === "/" ? "index.html" : path.slice(1)) });
+  });
+
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    await page.goto(origin);
+    const fit = async (id) => {
+      await page.locator("#" + id + ":visible").waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, id);
+    };
+    await fit("home");
+    await page.locator(".sheet").click();
+    await fit("reader");
+    assert.equal(await page.locator("#appName").innerText(), "Tiny App");
+    assert.equal(await page.locator("#topics .row").count(), 12);
+    await page.locator('#reader a[href="#limits"]').click();
+    await fit("limits");
+    await page.locator('nav a[href="#install"]').click();
+    await fit("install");
+    await page.locator('#install a[href="#respond"]').click();
+    await fit("respond");
+    const mail = page.locator("#email-draft");
+    assert.equal(await mail.getAttribute("href"), null);
+    await page.selectOption("#first", "yes");
+    await page.selectOption("#useful", "yes");
+    assert.equal(await mail.getAttribute("href"), null);
+    await page.check("#opt-in");
+    const check = async (body) => {
+      const expected = "mailto:hga.posta@gmail.com?subject=HGA%20App%20Review&body=" + encodeURIComponent(body);
+      assert.equal(await mail.getAttribute("href"), expected);
+      assert.equal(await page.locator("#reply").innerText(), body);
+    };
+    await check("HGA1 first=yes useful=yes");
+    await fit("respond");
+    await page.selectOption("#first", "no");
+    assert.equal(await mail.getAttribute("href"), null);
+    await page.check("#opt-in");
+    await check("HGA1 first=no useful=na");
+    await page.uncheck("#opt-in");
+    assert.equal(await mail.getAttribute("href"), null);
+    await page.check("#opt-in");
+    await page.locator('nav a[href="#share"]').click();
+    await fit("share");
+    await page.goBack();
+    await fit("respond");
+    assert.equal(await mail.getAttribute("href"), null);
+    assert.equal(await page.isChecked("#opt-in"), false);
+    assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0);
+    assert.deepEqual(await page.context().cookies(), []);
+  }
+  assert.deepEqual(errors, []);
+  console.log("Reader, installation, limitations and opt-in passed at 1280 and 320 px.");
+} finally {
+  await browser.close();
+}

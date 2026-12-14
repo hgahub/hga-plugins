@@ -22,7 +22,7 @@
           HGA <span>App Reviews</span></a
         >
         <div class="links">
-          <a href="#example">Example</a><a href="#method">Method</a
+          <a href="#example">Example</a><a href="#install">Install</a><a href="#limits">Limits</a
           ><a href="#share" class="btn">Share a review</a>
         </div>
       </nav>
@@ -39,7 +39,7 @@
             </p>
             <div class="actions">
               <a class="btn" href="#example">Read an example <b>↗</b></a
-              ><a href="#share" class="plain">Create a share link</a>
+              ><a href="#install" class="plain">Install HGA</a>
             </div>
           </div>
           <div class="stage">
@@ -77,6 +77,99 @@
             <p>Missing checks stay visible. A passing test says little about crashes on your device.</p>
           </div>
         </div>
+        <div class="guide">
+          <div class="overline">Developer resources</div>
+          <h2>Behind the review</h2>
+          <p>These guides follow an HGA issue from the first idea to a reviewed pull request.
+            To explore an app disclosure, <a href="#example">open the Tiny App example</a>.</p>
+          <div class="resources">
+            <a class="demo" href="https://youtu.be/PjG8Qn52Rk0">
+              <svg aria-hidden="true" width="56" height="56" viewBox="0 0 56 56">
+                <circle cx="28" cy="28" r="28" fill="#cbf578" />
+                <path d="M23 18L38 28L23 38Z" fill="#074d42" />
+              </svg>
+              <span><span class="overline">YouTube · 1 min</span>Watch the HGA workflow</span>
+            </a>
+            <ul>
+              <li><a href="https://gbor517420.substack.com/p/from-idea-to-reviewed-pull-request">From idea to pull request <span>Substack ↗</span></a></li>
+              <li><a href="https://medium.com/@hga.posta/how-i-make-claude-code-show-what-it-checked-20e4121392dd">How to check the evidence <span>Medium ↗</span></a></li>
+              <li><a href="https://x.com/GHeizer18469">Updates from Gábor Heizer <span>X ↗</span></a></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+      <section id="install" class="page" hidden>
+        <div class="overline">For developers · Getting started</div>
+        <h1>Run your first review.</h1>
+        <p>Choose your CLI and run its two commands in a terminal. The stable HGA plugin includes App Review.
+          You’ll need Git, Python 3.9+ and a checkout you’re authorized to review.</p>
+        <h2>Codex CLI</h2>
+        <pre><code>
+codex plugin marketplace add hgahub/hga-plugins --ref stable
+codex plugin add hga@hga-plugins
+</code></pre>
+        <p>Open a new Codex session in the checkout and select <code>$hga:app-review</code>.</p>
+        <h2>Claude Code</h2>
+        <pre><code>
+claude plugin marketplace add hgahub/hga-plugins#stable
+claude plugin install hga@hga-plugins
+</code></pre>
+        <p>Start a new session in the checkout and run <code>/hga:app-review</code>.</p>
+        <h2>Check the result</h2>
+        <p>Review any requests to run project commands or search the web before approving. Your chosen
+          agent and optional tools have their own data policies. Keep the report private.</p>
+        <p>Open the HTML report in <code>.hga/app-review/</code> and check the evidence behind one finding.
+          To share a limited summary, <a href="#share">preview a disclosure</a> using the matching JSON file.
+          <a href="#limits">Check the limits</a> before sharing.</p>
+        <aside>How did your first attempt go? <a href="#respond">Give optional feedback</a>.</aside>
+      </section>
+      <section id="limits" class="page" hidden>
+        <div class="overline">For readers</div>
+        <h1>What a review can tell you.</h1>
+        <p>A disclosure gives you questions to ask the developer before you install an app.</p>
+        <h2>Whose evidence is it?</h2>
+        <p>The developer supplies the results. Anyone can edit a link. This page cannot authenticate the
+          publisher, reproduce the tests or match the reviewed checkout to a store download.</p>
+        <h2>What does a pass cover?</h2>
+        <p>Each result covers one check at the reported date. A passing test run can coexist with a gap in
+          error handling, as in the <a href="#example">Tiny App example</a>. Unknown means the link lacks
+          usable evidence. Ask for the missing result before relying on it.</p>
+        <h2>What stays private?</h2>
+        <p>The reader shows selected results, developer answers and optional observations. Shared fields
+          can be copied and forwarded. You cannot revoke a disclosure link. Leave identifying details out
+          of the public fields.</p>
+        <a class="plain" href="#method">Read the method and privacy details</a>
+      </section>
+      <section id="respond" class="page" hidden>
+        <div class="overline">Optional feedback</div>
+        <h1>How was your first review?</h1>
+        <p>Please reply once, even if your first attempt failed. Your answers help us measure completion and
+          usefulness. Leave out reports, project names and links.</p>
+        <form id="survey" autocomplete="off">
+          <label>Did your first attempt produce a local HTML report?
+            <select id="first">
+              <option value="">Choose an answer</option>
+              <option value="yes">Yes</option>
+              <option value="no">No</option>
+            </select>
+          </label>
+          <label id="rating" hidden>Did that report help you decide what to do next?
+            <select id="useful">
+              <option value="">Choose an answer</option>
+              <option value="yes">Yes</option>
+              <option value="no">No</option>
+            </select>
+          </label>
+          <p>Preview of your two answers</p>
+          <code id="reply" role="status"></code>
+          <p>The page never saves or submits your answers. Opening a draft passes these answers to your mail app.
+            Sending it shares your email address and any signature with hga.posta@gmail.com.
+            Check the draft before sending.</p>
+          <label class="consent"><input type="checkbox" id="opt-in" disabled />
+            I want to share these answers by email.</label>
+          <a class="btn" id="email-draft" hidden>Open email draft</a>
+        </form>
+        <a href="#home">Return home</a>
       </section>
       <section id="share" class="page" hidden>
         <div class="overline">For developers</div>
@@ -84,7 +177,7 @@
         <p>
           Run <code>$hga:app-review</code> in Codex or <code>/hga:app-review</code> in Claude Code on your own
           checkout. Pick the JSON from <code>.hga/app-review/</code>.
-          <a href="https://github.com/hgahub/hga-plugins#install">Installation guide</a>
+          <a href="#install">Installation guide</a>
         </p>
         <form id="builder">
           <label
@@ -155,7 +248,7 @@
           <input id="url" aria-label="Share link" readonly hidden />
           <p id="feedback" role="status"></p>
         </div>
-        <p><a href="#method">How to interpret these results</a></p>
+        <p><a href="#limits">What these results can tell you</a> · <a href="#method">Method and privacy</a></p>
       </section>
       <section id="method" class="page" hidden>
         <div class="overline">Method &amp; limits</div>
@@ -195,20 +288,7 @@
           apps may see the entire link. Cloudflare serves the page and receives normal web requests. This site
           uses no analytics or cookies of its own.
         </p>
-        <h2>Explore the workflow</h2>
-        <ul>
-          <li><a href="https://youtu.be/PjG8Qn52Rk0">Watch the one-minute HGA demo</a></li>
-          <li>
-            <a href="https://gbor517420.substack.com/p/from-idea-to-reviewed-pull-request"
-              >From idea to reviewed pull request · Substack</a
-            >
-          </li>
-          <li>
-            <a href="https://medium.com/@hga.posta/how-i-make-claude-code-show-what-it-checked-20e4121392dd"
-              >How I make Claude Code show what it checked · Medium</a
-            >
-          </li>
-        </ul>
+        <p><a href="#limits">Review limitations</a> · <a href="#home">Explore the HGA workflow</a></p>
       </section>
       <section id="invalid" class="page" hidden>
         <h1>Link unavailable</h1>
@@ -219,7 +299,7 @@
     <footer>
       <span>HGA App Reviews · Pilot</span>
       <div>
-        <a href="#method">Method &amp; privacy</a><a href="https://github.com/hgahub/hga-plugins">GitHub</a
+        <a href="#method">Method &amp; privacy</a><a href="#respond">Feedback</a><a href="https://github.com/hgahub/hga-plugins">GitHub</a
         ><a href="https://www.youtube.com/@GaborHeizer">YouTube</a><a href="https://x.com/GHeizer18469">X</a>
       </div>
     </footer>
