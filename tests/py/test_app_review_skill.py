@@ -936,3 +936,113 @@ def test_credential_context_preserves_strong_signals_and_masks_values(tmp_path, 
         assert all(value not in json.dumps(report) for value in (FAKE_TOKEN, "demo2468", header))
     ctx = {"texts": [("settings.py", quoted)]}
     assert rv.check_credentials(ctx, {"check_id": "security.credential_patterns"})["status"] == "failed"
+
+
+def test_skipping_analyzers_does_not_assert_they_are_missing(tmp_path, gitenv, monkeypatch):
+    repo = make_repo(tmp_path / "small", {"notes.txt": "sample"})
+    monkeypatch.setattr(rv, "detect_tools", lambda *_: pytest.fail("unexpected tool detection"))
+    data = rv.scan(repo, "en", use_tools=False)
+    assert all(t["installed"] is None for t in data["tools"].values())
+    row = by_id(data)["security.secrets_in_code"]
+    assert row["status"] == "not_assessed" and "--no-tools" in row["reason"]
+
+
+def test_owned_sample_finding_replacement_and_repeat(tmp_path, gitenv):
+    repo = make_repo(tmp_path / "sample", {"first.bin": "A", "stable.bin": "B"})
+
+    def review():
+        report, errors, _ = rv.assemble(rv.scan(repo, "en", False, strict=True), [])
+        assert not errors and not ar.validate(report)
+        return report
+
+    before = review()
+    subprocess.run(["git", "-C", str(repo), "mv", "first.bin", "second.bin"], check=True)
+    after = review()
+    cid = "hidden_functions.committed_binaries"
+    assert cid in {r["check_id"] for r in rv.repeat([before, after])["deterministic_differences"]}
+    assert not rv.repeat([after, review()])["deterministic_differences"]
+    delta = ar.compare(before, after)
+    for key, path in (("fixed", "first"), ("new", "second"), ("recurring", "stable")):
+        assert [x["location"] for x in delta[key] if x["check_id"] == cid] == [path + ".bin:1"]
+    rv.publish("", repo, report=before)
+    published = rv.publish("", repo, report=after)
+    assert cid in published["previous"]["fixed_ids"] and cid in published["previous"]["new_ids"]
+
+
+@pytest.fixture
+def owned_health(tmp_path, gitenv):
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from threading import Thread
+
+    repo = make_repo(tmp_path / "sample", {"notes.txt": "synthetic fixture"})
+    report, errors, _ = rv.assemble(rv.scan(repo, "en", False, strict=True), [])
+    assert not errors
+    source = tmp_path / "report.json"
+    source.write_text(json.dumps(report), encoding="utf-8")
+    visits = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            visits.append(self.path)
+            self.send_response(self.server.code)
+            self.send_header("Location", "/other")
+            self.end_headers()
+            self.wfile.write(b"private test data")
+
+        def log_message(self, *args):
+            pass
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        server.code = 200
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
+        thread.start()
+        try:
+            yield repo, source, server, visits
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def live(fixture, *args):
+    repo, source, server, _ = fixture
+    return subprocess.run([sys.executable, "-I", str(REVIEW.with_name("live_check.py")), str(source),
+                           "--repo", str(repo), "--port", str(server.server_port), *map(str, args)],
+                          capture_output=True, text=True, encoding="utf-8", timeout=15)
+
+
+def test_live_requires_separate_explicit_consent(owned_health):
+    repo, source, server, visits = owned_health
+    for flags in ([], ["--owner-consent"], ["--test-data"], ["--owner", "--test-data"]):
+        result = live(owned_health, *flags)
+        assert result.returncode == 2 and "required" in result.stderr
+    assert not visits
+    server.code = 302
+    response = live(owned_health, "--owner-consent", "--test-data")
+    assert response.returncode == 1 and json.loads(response.stdout)["status"] == "failed"
+    assert visits == ["/health"] and "private" not in response.stdout + response.stderr
+
+
+def test_live_scoped_expiring_observation(owned_health, tmp_path):
+    repo, source, server, visits = owned_health
+    original = source.read_bytes()
+    result = live(owned_health, "--owner-consent", "--test-data")
+    assert result.returncode == 0, result.stderr
+    assert "private" not in result.stdout and "notes.txt" not in result.stdout
+    obs = json.loads(result.stdout)
+    assert obs["status"] == "ok" and obs["http_status"] == 200
+    receipt = tmp_path / "observation.json"
+
+    def read(data):
+        receipt.write_text(json.dumps(data), encoding="utf-8")
+        return live(owned_health, "--read", receipt)
+
+    assert read(obs).returncode == 0
+    for change in ({"observed_at": obs["observed_at"] - 3601}, {"observed_at": obs["observed_at"] + 3600},
+                   {"port": server.server_port + 1}, {"status": "failed"}, {"http_status": True},
+                   {"report_sha256": "0" * 64}, {"extra": "private"}):
+        stale = read(dict(obs, **change))
+        assert stale.returncode != 0 and '"ok"' not in stale.stdout
+    (repo / "notes.txt").write_text("changed", encoding="utf-8")
+    assert read(obs).returncode != 0
+    assert live(owned_health, "--owner-consent", "--test-data").returncode != 0
+    assert source.read_bytes() == original and visits == ["/health"]

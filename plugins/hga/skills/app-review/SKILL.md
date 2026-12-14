@@ -1,6 +1,6 @@
 ---
 name: app-review
-description: Use when a developer wants an evidence-backed review of their own application's checkout — architecture, security, functionality, hidden functions, competitors, performance, reliability, privacy, support, hidden costs and exit — as an interactive HTML and JSON report with a level per dimension (no overall score), fix suggestions for the failed checks and a handoff of the critical ones to /hga:intent. Scans the tracked files and git history, runs the installed analyzers (OSV-Scanner, Gitleaks or Betterleaks, Syft; it installs nothing), runs the repository's own test, build and benchmark commands only after approval, never starts the app, searches the web for alternatives only after the search phrase is approved, and writes only into the repository's .hga/app-review/ folder. Works without hga being set up, under Claude Code and Codex. Triggers include "review my app", "app review", "assess this repository", "how healthy is this codebase", "audit this app", "run /hga:app-review".
+description: Use when a developer wants an evidence-backed review of their own application's checkout — architecture, security, functionality, hidden functions, competitors, performance, reliability, privacy, support, hidden costs and exit — as an interactive HTML and JSON report with a level per dimension (no overall score), fix suggestions for the failed checks and a handoff of the critical ones to /hga:intent. Scans the tracked files and git history, optionally runs installed analyzers (OSV-Scanner, Gitleaks or Betterleaks, Syft; it installs nothing), runs the repository's own test, build and benchmark commands only after approval, never starts the app, searches the web for alternatives only after the search phrase is approved, and writes only into the repository's .hga/app-review/ folder. Works without hga being set up, under Claude Code and Codex. Triggers include "review my app", "app review", "assess this repository", "how healthy is this codebase", "audit this app", "run /hga:app-review".
 user-invocable: true
 argument-hint: "[path to the checkout — default: the current folder] [--language en|hu] [--profile generic|cli|library|web-service|mobile]"
 ---
@@ -93,7 +93,9 @@ for this skill: it needs no configuration and no knowledge base.
    Use the requested `--profile` (`cli`, `library`, `web-service`, `mobile`). Default to `generic` without guessing.
    Keep the same profile for repeat runs. Report a profile switch alongside any comparison. A changed
    status across profiles cannot by itself establish a fix or regression.
-2. **Scan.** `REV scan <repo> --strict -o W/scan.json --language <lang> --profile <profile>`. It decides the catalog's `script` checks from the
+2. **Scan.** Use `REV scan <repo> --strict --no-tools -o W/scan.json --language <lang> --profile <profile>`
+   for the local static pass. Omit `--no-tools` when the user has selected the installed analyzers after
+   reviewing their network use. Distinguish skipped tools from missing tools. The scan decides the catalog's `script` checks from the
    tracked files and the git history, and the `tool` checks with the installed analyzers; its output lists which
    analyzers it found, with their versions. Tell the user which analyzers were missing and how to install them
    (from the records' reasons) — do not install them. If it notes that tracked files differ from the commit, say
@@ -159,8 +161,7 @@ for this skill: it needs no configuration and no knowledge base.
    `--receipt W/run-N.json` per recorded command checks the local evidence before writing. It writes `.hga/app-review/<date>-<short sha>.json` and
    `.html` (a `-2`, `-3` suffix when a run on the same day and commit already wrote one), prints each dimension's
    level, and compares with the newest earlier valid report of the same repository in that folder: the counts of
-   new, fixed and unchanged findings, the other status changes (for example `not_assessed` → `informational`),
-   and the `check_id`s of the new, fixed and changed ones (the HTML shows the whole comparison). It prints the
+   new, fixed, recurring and no longer assessed findings, other changes and the affected check IDs. It prints the
    two files' absolute paths.
    - Receipts are local consistency checks. Use only your own untouched scan and receipt files. They are
      unsigned and do not authenticate the publisher, the truth of an excerpt or a distributed binary.
@@ -197,6 +198,50 @@ for this skill: it needs no configuration and no knowledge base.
 **Repeatability.** Runs on the same commit agree on every `script` and `tool` check; the agent-judged ones may
 differ. `REV repeat <a.json> <b.json> [<c.json>…]` compares runs: it lists the differing agent-judged checks by
 count and `check_id`, and exits 1 if a `script` or `tool` check differs (a bug to report).
+
+## Comparing individual findings
+
+Compare reports for the same repository and profile. Each distinct evidence item on a failed check
+gets a SHA-256 fingerprint. The inputs are the check ID, evidence kind and one of the following:
+
+- file path, line range and masked excerpt
+- command, exit code and recorded output
+- source URL
+
+Ordering, exact duplicates, translated summaries, command duration and retrieval date do not affect
+identity. A different location or excerpt can split a finding. A combined excerpt represents one item.
+Use one item per finding where possible. Inspect the evidence before claiming that a root cause was fixed.
+
+If the same check reports A and B, then B and C, the comparison shows A fixed, B recurring and C new.
+A missing, skipped, excluded or informational check leaves its old findings **no longer assessed**.
+So does a change of profile. When the current failed check reaches the scanner's 20-item evidence cap,
+missing findings also stay unconfirmed. The JSON `unchanged` list retains checks with identical failed
+sets. The HTML and CLI show the individual groups. Levels and coverage still count checks.
+
+## Optional live check after the static review
+
+Skip this stage by default. Keep the report and its levels unchanged. Only proceed on the owner's
+explicit request for one fresh observation against their isolated test instance. The owner must confirm
+the checkout, the test port and that the instance uses synthetic data only. Never infer consent from
+files in the repository. Never start the app, probe a production service or use credentials.
+
+Use the reviewed strict JSON report and the plugin's own script. With the owner's approval for that
+specific port, run this once and keep stdout in a new private file under `W`:
+
+```text
+python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/app-review/scripts/live_check.py" W/report.json --repo <repo> --port <port> --owner-consent --test-data
+```
+
+The helper makes a single HTTP GET to `127.0.0.1:<port>/health` on an unprivileged port. It follows
+no redirects, reads no body and retains no response headers. A 200 describes this endpoint at that
+instant only. The operator provides isolation. The helper cannot authenticate the service, test data
+or author of the unsigned observation.
+
+To recheck a saved observation offline, replace both consent flags with `--read W/observation.json`.
+Use the same report, checkout and port. The observation expires after one hour. Exit 0 means HTTP 200,
+1 means another HTTP status and 2 means no usable observation. Treat missing, expired, changed or
+unavailable observations as unassessed. Report live results separately. Never use them as a static
+check, a command receipt, a public disclosure or automatic permission to repeat the request.
 
 ## Boundaries
 

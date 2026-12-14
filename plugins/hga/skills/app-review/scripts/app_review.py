@@ -24,9 +24,9 @@ Levels, per dimension, from its records (deterministic; there is no overall scor
   not_applicable   all records explicitly excluded with applicable=false and a reason
   not_assessed     no `ok` or `failed` record (only `not_assessed` / `informational`, or none)
 
-`compare` matches the records by `check_id`: new findings (now `failed`, before not), fixed ones (`failed` before,
-`ok` now), unchanged ones (`failed` on both sides), other status changes, checks present on one side only, and each
-dimension's level change. The two reports must name the same repository.
+`compare` matches distinct failed evidence within each check of the same repository and profile. It reports
+new, fixed, recurring and no longer assessed findings. A skipped check cannot prove a fix. The JSON
+`unchanged` list retains checks with the exact same nonempty set. Coverage and levels remain check-based.
 
 `render` writes one self-contained HTML file (inline CSS and JS, nothing loaded from anywhere, every value
 HTML-escaped): the eleven dimensions with their levels, filters for dimension, status and evidence type,
@@ -43,6 +43,7 @@ an unreadable file or an unwritable output.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 import re
@@ -344,6 +345,35 @@ def levels(report: dict) -> dict[str, str]:
     return out
 
 
+# The scanner caps supporting evidence. At the cap, absence alone cannot establish a fix.
+MAX_EVIDENCE = 20
+FINDING_GROUPS = ("new", "fixed", "recurring", "no_longer_assessed")
+COMPARISON_GROUPS = FINDING_GROUPS + ("other_changes", "only_in_current", "only_in_previous")
+
+
+def fingerprints(rec: Optional[dict]) -> dict[str, str]:
+    """One finding per distinct failed evidence item. Do not copy raw output into the delta."""
+    if not rec or rec["status"] != "failed":
+        return {}
+    result = {}
+    for ev in rec["evidence"]:
+        kind = ev["kind"]
+        if kind == "file":
+            path = ev["path"].replace("\\", "/").removeprefix("./")
+            key = [path, ev["line"], ev.get("end_line", ev["line"]), ev.get("excerpt", "")]
+            location = f"{path}:{ev['line']}"
+        elif kind == "command":
+            key = [ev["command"], ev["exit_code"], ev.get("output", "")]
+            location = kind
+        else:
+            key = [ev["url"]]
+            location = kind
+        identity = [rec["check_id"], kind, key]
+        digest = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
+        result[digest] = location
+    return result
+
+
 def _brief(rec: dict) -> dict:
     return {"check_id": rec["check_id"], "dimension": rec["dimension"], "title": rec["title"],
             "severity": rec["severity"], "status": display_status(rec)}
@@ -361,29 +391,44 @@ def compare(previous: dict, current: dict) -> dict:
         "profiles": [r.get("profile", "generic") for r in (previous, current)],
         "previous": {"commit": previous["commit"], "date": previous["date"]},
         "current": {"commit": current["commit"], "date": current["date"]},
-        "new": [], "fixed": [], "unchanged": [], "other_changes": [],
+        **{key: [] for key in FINDING_GROUPS}, "unchanged": [], "other_changes": [],
         "only_in_previous": [], "only_in_current": [],
     }
+    same_profile = result["profiles"][0] == result["profiles"][1]
     for cid in sorted(set(old) | set(new)):
         a, b = old.get(cid), new.get(cid)
         if a is None:
             result["only_in_current"].append(_brief(b))
-            continue
-        if b is None:
+            entry = _brief(b)
+        elif b is None:
             result["only_in_previous"].append(_brief(a))
-            continue
-        entry = dict(_brief(b), before=display_status(a), after=display_status(b))
-        del entry["status"]
-        if result["profiles"][0] != result["profiles"][1] and display_status(a) != display_status(b):
-            result["other_changes"].append(entry)
-        elif a["status"] == "failed" and b["status"] == "failed":
-            result["unchanged"].append(entry)
-        elif b["status"] == "failed":
-            result["new"].append(entry)
-        elif a["status"] == "failed" and b["status"] == "ok":
-            result["fixed"].append(entry)
-        elif display_status(a) != display_status(b):
-            result["other_changes"].append(entry)
+            entry = _brief(a)
+        else:
+            entry = dict(_brief(b), before=display_status(a), after=display_status(b))
+            del entry["status"]
+            finding_transition = b["status"] == "failed" or (a["status"] == "failed" and b["status"] == "ok")
+            if entry["before"] != entry["after"] and not (same_profile and finding_transition):
+                result["other_changes"].append(entry)
+
+        prior, now = fingerprints(a), fingerprints(b)
+        if prior and same_profile and prior == now:
+            result["unchanged"].append(entry)  # legacy check-level view
+        assessed = same_profile and b is not None and b["status"] in ("failed", "ok")
+        for fp in sorted(prior.keys() | now.keys()):
+            if fp in prior:
+                if not assessed:
+                    group = "no_longer_assessed"
+                elif fp in now:
+                    group = "recurring"
+                elif b["status"] == "failed" and len(b["evidence"]) >= MAX_EVIDENCE:
+                    group = "no_longer_assessed"
+                else:
+                    group = "fixed"
+            elif same_profile:
+                group = "new"
+            else:
+                continue  # no comparable baseline
+            result[group].append(dict(entry, fingerprint=fp, location=prior.get(fp) or now[fp]))
     result["coverage"] = {"before": coverage(previous), "after": coverage(current)}
     la, lb = levels(previous), levels(current)
     result["levels"] = {d: {"before": la[d], "after": lb[d], "changed": la[d] != lb[d]} for d in DIMENSIONS}
@@ -404,7 +449,8 @@ TEXT = {
         "tool": "Tool", "confidence": "Confidence", "severity": "Severity", "line": "line", "exit_code": "exit code",
         "retrieved": "retrieved", "no_evidence": "No evidence recorded.",
         "comparison": "Changes since the previous report", "since": "Previous report: {commit} · {date}",
-        "new": "New findings", "fixed": "Fixed", "unchanged": "Unchanged findings", "other_changes": "Other status changes",
+        "new": "New findings", "fixed": "Fixed", "recurring": "Recurring",
+        "no_longer_assessed": "No longer assessed", "other_changes": "Other status changes",
         "only_in_previous": "Only in the previous report", "only_in_current": "New checks", "level_change": "was {before}",
         "no_score": "Each dimension has a level from its checks; there is no overall score.",
         "prompt_intro": "Fix this finding from an app review of {repo} at commit {commit}.",
@@ -434,7 +480,8 @@ TEXT = {
         "copy_failed": "Jelöld ki és másold", "tool": "Eszköz", "confidence": "Megbízhatóság", "severity": "Súlyosság",
         "line": "sor", "exit_code": "kilépési kód", "retrieved": "lekérve", "no_evidence": "Nincs rögzített bizonyíték.",
         "comparison": "Változások az előző riport óta", "since": "Előző riport: {commit} · {date}",
-        "new": "Új megállapítások", "fixed": "Javítva", "unchanged": "Változatlan megállapítások",
+        "new": "Új megállapítások", "fixed": "Javítva", "recurring": "Visszatérő",
+        "no_longer_assessed": "Már nem vizsgált",
         "other_changes": "Egyéb állapotváltozás", "only_in_previous": "Csak az előző riportban",
         "only_in_current": "Új ellenőrzések", "level_change": "korábban: {before}",
         "no_score": "Minden dimenzió szintje az ellenőrzéseiből adódik; összpontszám nincs.",
@@ -542,7 +589,7 @@ def render_comparison(cmp: dict, t: dict) -> str:
     before, after = cmp["profiles"]
     if before != after:
         parts.append(f'<p>{esc(before)} → {esc(after)} · {esc(t["profile_change"])}</p>')
-    for key in ("new", "fixed", "unchanged", "other_changes", "only_in_current", "only_in_previous"):
+    for key in COMPARISON_GROUPS:
         items = cmp[key]
         parts.append(f'<h3 class="cmp-{key}">{esc(t[key])} ({len(items)})</h3>')
         if items:
@@ -550,7 +597,9 @@ def render_comparison(cmp: dict, t: dict) -> str:
             for it in items:
                 change = (f' · {esc(t["statuses"][it["before"]])} → {esc(t["statuses"][it["after"]])}'
                           if "before" in it else f' · {esc(t["statuses"][it["status"]])}')
-                rows.append(f'<li><code>{esc(it["check_id"])}</code> {esc(it["title"])} '
+                ref = (f' <code>{esc(it["location"])} · {it["fingerprint"][:12]}</code>'
+                       if "fingerprint" in it else "")
+                rows.append(f'<li><code>{esc(it["check_id"])}</code> {esc(it["title"])}{ref} '
                             f'<span class="muted">({esc(t["dimensions"][it["dimension"]])}{change})</span></li>')
             parts.append("<ul>" + "".join(rows) + "</ul>")
     parts.append("</section>")
@@ -644,11 +693,12 @@ def _print_compare_text(cmp: dict) -> None:
         print(f"Profile: {before} -> {after}. Status changes are shown separately.")
     print(f"{cmp['repository']}: {cmp['previous']['commit'][:12]} ({cmp['previous']['date']})"
           f" -> {cmp['current']['commit'][:12]} ({cmp['current']['date']})")
-    for key in ("new", "fixed", "unchanged", "other_changes", "only_in_current", "only_in_previous"):
+    for key in COMPARISON_GROUPS:
         print(f"{key}: {len(cmp[key])}")
         for it in cmp[key]:
             change = f"{it['before']} -> {it['after']}" if "before" in it else it["status"]
-            print(f"  {it['check_id']} ({it['dimension']}, {change})")
+            ref = f" {it['location']} · {it['fingerprint'][:12]}" if "fingerprint" in it else ""
+            print(f"  {it['check_id']}{ref} ({it['dimension']}, {change})")
     for dim, ch in cmp["levels"].items():
         a, b = (fraction(cmp["coverage"][side][dim]) for side in ("before", "after"))
         if a != b:
