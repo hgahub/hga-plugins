@@ -1511,7 +1511,8 @@ def review_metrics(data: dict, state: dict, rec: dict) -> dict:
     if not isinstance(criteria, dict) or not valid_review(dr, criteria, data["issue"]):
         return result
 
-    first = dr["verdict"] == "DONE" if rounds == 1 else dr.get("first_pass_accepted")
+    # Only legacy round-one evidence lacks the field. An explicit None survives a criteria edit.
+    first = dr.get("first_pass_accepted", dr["verdict"] == "DONE" if rounds == 1 else None)
     result.update(first_pass_accepted=first if isinstance(first, bool) else None, rework_rounds=rounds - 1,
                   unverified_criteria=sum(d["status"] != "met" for d in dr["decisions"].values()))
     if dr["verdict"] == "NOT DONE":
@@ -3413,11 +3414,13 @@ def cmd_done_review(a) -> int:
             if same:
                 rounds -= 1
         rec = dict(result, head=head, pr=a.pr, rounds=rounds + 1, accepted_by_maintainer=False, run=run, at=_stamp())
-        # A subsequent head replaces the decisions. Retain the first observation only for the same scope.
-        if rec["rounds"] == 1 and rec["well_formed"]:
+        # A criteria edit can leave the head and round unchanged. Keep the unknown on later retries.
+        if same and prev.get("criteria") != criteria:
+            rec["first_pass_accepted"] = None
+        elif same and "first_pass_accepted" in prev:
+            rec["first_pass_accepted"] = prev["first_pass_accepted"]
+        elif rec["rounds"] == 1 and rec["well_formed"]:
             rec["first_pass_accepted"] = rec["verdict"] == "DONE"
-        elif same and prev.get("criteria") == criteria:
-            rec["first_pass_accepted"] = prev.get("first_pass_accepted")
     data["done_review"] = rec
     data["steps"].pop("8", None)  # a previous passing gate cannot outlive its review
     path = record_evidence(a, a.num, data)

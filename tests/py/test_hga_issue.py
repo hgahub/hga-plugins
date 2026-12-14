@@ -2903,6 +2903,33 @@ def test_verified_outcomes_partial_exception_and_rework(hga, ev, tmp_path, monke
     assert rec["unverified_criteria"] == 0 and rec["verified"] is None
 
 
+@pytest.mark.parametrize("head", [A, B])
+def test_verified_outcomes_changed_criteria_keep_first_pass_unknown(hga, ev, tmp_path, monkeypatch, capsys, head):
+    write(tmp_path / "kb" / "hga.config.json", {"timezone": "UTC"})
+    state_file(tmp_path, hga, monkeypatch)
+    fake_gh(hga, monkeypatch, pr(A))
+    monkeypatch.setattr(hga, "issue_criteria", lambda *_: {"C1": "original"})
+    assert done_review(hga, tmp_path, "C1 · gap · missing\nVERDICT: NOT DONE") == 1
+    assert ev()["done_review"]["first_pass_accepted"] is False
+
+    fake_gh(hga, monkeypatch, pr(head))
+    monkeypatch.setattr(hga, "issue_criteria", lambda *_: {"C1": "edited"})
+    for _ in range(2):  # replaying the edited verdict must preserve the unknown observation
+        assert done_review(hga, tmp_path, "C1 · met · tested\nVERDICT: DONE", head=head) == 0
+        capsys.readouterr()
+        _, rec = record(hga, capsys)
+        assert rec["first_pass_accepted"] is None
+        assert rec["rework_rounds"] == (0 if head == A else 1)
+        assert rec["unverified_criteria"] == 0
+        rows = hga.metrics_rows(rec, "run", False, set())
+        summary = hga.portfolio(rows, False)[0]
+        assert summary["first_pass_observations"] == 0 and summary["first_pass_rate"] is None
+
+    state_file(tmp_path, hga, monkeypatch, start=1)
+    assert done_review(hga, tmp_path, "C1 · met · tested\nVERDICT: DONE", head=head) == 0
+    assert ev()["done_review"]["first_pass_accepted"] is True
+
+
 def test_verified_outcomes_portfolio(hga, tmp_path, capsys):
     root = tmp_path / "kb" / "metrics" / "acme"
     rec = a_record(verified=True, closure="verified_complete", first_pass_accepted=True,
