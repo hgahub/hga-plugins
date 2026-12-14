@@ -59,7 +59,8 @@ bytes per run; above 8 MB (the type's limit) say so and narrow it with `--since`
 Then the portfolio for the chat: `HGA metrics --by repo --cost --format text` — one line per repository and a
 last `(all)` line (runs, finished, abort rate, median and p90 lead time without pauses, median active time,
 median and total tokens, median review rounds, the share of runs with 2+ rounds, first and last start date, the
-API-price estimate). Keep its table for the hand-over (section 7). The page computes the same figures itself
+API-price estimate, verified issues, first-pass rate and sample size, unverified criteria, rework rounds,
+and estimated cost per verified issue). Keep its table for the hand-over (section 7). The page computes the same figures itself
 from the `kind=run` rows (item 2 of section 6), so it follows the period filter; the two must agree for the
 same period.
 
@@ -68,7 +69,7 @@ The rows (one table, the `kind` column tells them apart; the schema of the recor
 
 | `kind` | One row per | Filled columns |
 |---|---|---|
-| `run` | run of `/hga:issue` | `run`, `repo`, `issue`, `verb`, `date` (start date), `started_at`, `ended_at`, `finished`, `outcome`, `closure`, `difficulty`, `review_rounds`, `done_review_rounds` (the done review's rounds in this run, empty when it recorded none and in older records), `risk` (low / standard / high, empty in older records), `size` (small / medium / large) and `effort` (low / medium / high), both empty in older records, `na_steps` (steps reported not_applicable); `wall_s`, `active_s`, `review_wait_s`, `pause_s`, `lead_s`; `calls`, the four token fields, `total_tokens`; `five_hour_start_at/_pct`, `five_hour_end_at/_pct`; `api_cost_usd_est` |
+| `run` | run of `/hga:issue` | `run`, `repo`, `issue`, `verb`, `date` (start date), `started_at`, `ended_at`, `finished`, `outcome`, `closure`, `difficulty`, `review_rounds`, `verified`, `first_pass_accepted`, `unverified_criteria`, `rework_rounds`, `observed_cost_usd_est`, `done_review_rounds` (the done review's rounds in this run, empty when it recorded none and in older records), `risk` (low / standard / high, empty in older records), `size` (small / medium / large) and `effort` (low / medium / high), both empty in older records, `na_steps` (steps reported not_applicable); `wall_s`, `active_s`, `review_wait_s`, `pause_s`, `lead_s`; `calls`, the four token fields, `total_tokens`; `five_hour_start_at/_pct`, `five_hour_end_at/_pct`; `api_cost_usd_est` |
 | `section` | run and section (`section`: Prepare, Build, Review, Finish; `section_index` 0–3) | the run's identity columns, elapsed (`lead_s` included), tokens, `api_cost_usd_est` |
 | `model` | run, section and model (`model`: the model id) | the run's identity columns, `section`, tokens, `api_cost_usd_est` |
 
@@ -95,7 +96,9 @@ The rows (one table, the `kind` column tells them apart; the schema of the recor
 - `five_hour_*` is the **account's** five-hour plan usage at the run's start and end: every session of the
   account moves it, parallel ones included. Show it as context for the period, never summed or attributed to
   an issue.
-- A run without a transcript has empty token and cost cells, and only `wall_s` (its `lead_s` equals it); a run
+- The run-only `observed_cost_usd_est` adds recorded Astra estimates to fully priced transcript costs.
+  A missing price or observation leaves it empty. Never add machine-wide usage to issue costs.
+- A run without a transcript has empty token and token-cost cells, and only `wall_s` (its `lead_s` equals it). A run
   without step times has all its time in Prepare. Empty cells are gaps, not zeros.
 - `outcome` (on every row of the run): `finished` / `unfinished` — the run wrote its record (step 12 `done` or
   not); `aborted` — only its start marker exists, 24 hours after the start (`--stale-hours`): the run never
@@ -219,7 +222,12 @@ From top to bottom:
    `HGA metrics --by repo` (section 2): runs, finished, abort rate (as in section 2; "—" when the repository
    has no run with a marker), median and p90 lead time (`lead`, after the pause mode), median tokens per run,
    total tokens, the API-price estimate, median review rounds and the share of runs with 2 or more rounds
-   (the rework rate), and the last start date. Lead, tokens and rounds come from runs with a record; empty
+   (the code-review rework rate), and the last start date. Include first-pass acceptance and its sample
+   size over observed `first_pass_accepted` booleans, sums of known `unverified_criteria` and `rework_rounds`
+   from done reviews, and distinct (lowercase repository, issue) pairs with `verified=true`. Use “—” for
+   empty samples. Divide total `observed_cost_usd_est` across all attempts by distinct verified issues
+   only if every run has both cost and verification and the divisor is positive. Show “—” otherwise.
+   Lead, tokens and rounds come from runs with a record. Empty
    cells are gaps, never zeros. Two parts, sharing one row order:
    - a **table** with those columns, sortable by every column (the order carries over to the strips), the
      `(all)` line pinned last; a repository with fewer than 3 runs is marked "few runs", and its p90 shows

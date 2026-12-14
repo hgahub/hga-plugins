@@ -148,6 +148,10 @@ def test_portable_review_uses_only_this_run(portable, monkeypatch, hga, tmp_path
     answer.write_text(header + "\nC1 · met · test passed\nVERDICT: DONE", encoding="utf-8")
     portable("done-review", "--pr", "11", "--head", head, "--file", str(answer), run=run, rev=1)
     assert json.loads(portable("run-show", run=run))["evidence"]["done_review"]["verdict"] == "DONE"
+    from pathlib import Path
+    rec = json.loads(Path(portable("metrics-record", run=run, rev=2)).read_text())
+    assert rec["first_pass_accepted"] is True and rec["verified"] is None
+    assert "test passed" not in json.dumps(rec)
     assert not hga.evidence_file(ISSUE[0], 17).exists()
 
 

@@ -1344,6 +1344,11 @@ def closure(steps: list) -> str | None:
     return "completed_with_exceptions" if skipped else "verified_complete"
 
 
+# A launch may gain more local diagnostics. Keep the schema-1 export limited to its approved metadata.
+ASTRA_METRICS = ("phase", "baseline", "reasons", "validation", "retry", "requested_model", "requested_effort",
+                 "observed_model", "observed_effort", "blocked", "status", "elapsed_s", "estimated_usd", "exit_code")
+
+
 def metrics_record(state: dict, repo: str, num: int, sessions: list[str], end: datetime,
                    difficulty: str | None, review_rounds: int | None, pause_min: float,
                    risk: str | None = None, size: str | None = None, effort: str | None = None,
@@ -1399,7 +1404,8 @@ def metrics_record(state: dict, repo: str, num: int, sessions: list[str], end: d
         "risk": risk,
         "size": size,
         "effort": effort,
-        **({"astra_executions": state["astra_executions"]} if state.get("astra_executions") else {}),
+        **({"astra_executions": [{k: row[k] for k in ASTRA_METRICS if k in row}
+                                 for row in state["astra_executions"]]} if state.get("astra_executions") else {}),
         "elapsed": elapsed(start, end),
         "tokens": total,
         "models": models,
@@ -1491,6 +1497,43 @@ def cmd_metrics_start(a) -> int:
     return 0
 
 
+OUTCOME_FIELDS = ("verified", "first_pass_accepted", "unverified_criteria", "rework_rounds")
+
+
+def review_metrics(data: dict, state: dict, rec: dict) -> dict:
+    """Snapshot only scalar outcomes. A criterion verdict can precede both the gate and the final report."""
+    result = dict.fromkeys(OUTCOME_FIELDS)
+    dr = data.get("done_review")
+    rounds = rec["done_review_rounds"]
+    if rounds is None:
+        return result
+    criteria = dr.get("criteria")
+    if not isinstance(criteria, dict) or not valid_review(dr, criteria, data["issue"]):
+        return result
+
+    first = dr["verdict"] == "DONE" if rounds == 1 else dr.get("first_pass_accepted")
+    result.update(first_pass_accepted=first if isinstance(first, bool) else None, rework_rounds=rounds - 1,
+                  unverified_criteria=sum(d["status"] != "met" for d in dr["decisions"].values()))
+    if dr["verdict"] == "NOT DONE":
+        result["verified"] = False
+        return result
+
+    # A passing checklist alone cannot prove which head and criteria were reviewed.
+    gate = data["steps"].get("8") or {}
+    draft = data["steps"].get("7") or {}
+    review_head = (data.get("reviews") or [{}])[-1].get("head")
+    if (rec["closure"] == "verified_complete" and rec["steps"][8]["state"] == "done"
+            and not dr.get("accepted_by_maintainer") and draft.get("ok") is True and not draft.get("partial")
+            and (draft.get("head") == dr["head"] or review_head == dr["head"])
+            and draft.get("pr") == gate.get("pr") == dr["pr"] and gate.get("head") == dr["head"]
+            and gate.get("run") == state.get("run_id") and gate.get("ok") is True
+            and gate.get("digest") == evidence_digest(data["issue"], 8, gate)
+            and any(f.get("name") == "done_review" and f.get("completion") == "verified" and f.get("ok") is True
+                    for f in gate.get("facts") or [])):
+        result["verified"] = True
+    return result
+
+
 def cmd_metrics_record(a) -> int:
     loaded = _load_run(a)
     if loaded is None:
@@ -1499,11 +1542,11 @@ def cmd_metrics_record(a) -> int:
     steps = state.get("steps") or []
     report = steps[12] if len(steps) > 12 and isinstance(steps[12], dict) else {}
     end = parse_ts(a.until) if a.until else _ms(report.get("endedAt")) or datetime.now(local_tz())
-    portable = getattr(a, "portable", None)
-    rounds = ((portable.evidence.get("done_review") or {}).get("rounds") if portable else
-              done_review_rounds(a.repo, a.num, state.get("startedAt")))
+    data = command_evidence(a, a.num)
+    rounds = _review_rounds(data, state.get("startedAt"))
     rec = metrics_record(state, a.repo, a.num, sessions, end, a.difficulty, a.review_rounds, a.pause_min, a.risk,
                          a.size, a.effort, rounds)
+    rec.update(review_metrics(data, state, rec))
     if rec["closure"] == "report_sent":
         still = ", ".join(map(str, open_steps(rec["steps"])))
         print(f"warning: step 12 is done with step(s) {still} still open: closure report_sent", file=sys.stderr)
@@ -1599,6 +1642,8 @@ def prices() -> dict:
 
 
 COST_COLUMN = "api_cost_usd_est"
+OBSERVED_COST = "observed_cost_usd_est"
+VERIFIED_COST = "cost_per_verified_issue_usd_est"
 METRICS_COLUMNS = (
     "kind", "run", "repo", "issue", "verb", "date", "started_at", "ended_at", "finished", "outcome", "closure",
     "difficulty",
@@ -1606,7 +1651,7 @@ METRICS_COLUMNS = (
     "wall_s", "active_s", "review_wait_s", "pause_s", "lead_s",
     "calls", "input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens",
     "total_tokens",
-    "five_hour_start_at", "five_hour_start_pct", "five_hour_end_at", "five_hour_end_pct",
+    "five_hour_start_at", "five_hour_start_pct", "five_hour_end_at", "five_hour_end_pct", *OUTCOME_FIELDS,
 )
 TOKEN_KEYS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
 
@@ -1669,18 +1714,43 @@ def _elapsed_cols(el: dict | None) -> dict:
 
 
 def _models_cost(models: dict, unpriced: set[str]) -> float | None:
-    """The sum over the models that have a price; None if there are no tokens at all."""
+    """The historical subtotal over priced models. Leave it blank if there are none."""
     if not models:
         return None
-    total = 0.0
+    priced = []
     for m, tok in models.items():
         c = api_cost(m, tok)
         if c is None:
-            if _token_cols(tok)["total_tokens"]:
-                unpriced.add(m)
+            unpriced.add(m)
         else:
-            total += c
-    return round(total, 6)
+            priced.append(c)
+    return round(sum(priced), 6) if priced else None
+
+
+def observed_cost(rec: dict, model_cost: float | None, unpriced: set[str]) -> float | None:
+    """Complete estimate for the recorded sources. A partial token subtotal cannot price a verified issue."""
+    models = rec.get("models") or {}
+    tokens = rec.get("tokens")
+    if unpriced or (rec.get("transcripts") or {}).get("main", 0) < len(rec.get("sessions") or []):
+        return None
+    if models or tokens is not None or (rec.get("transcripts") or {}).get("main"):
+        if model_cost is None or not isinstance(tokens, dict):
+            return None
+        for key in TOKEN_KEYS:
+            counts = [tok.get(key) for tok in models.values()]
+            if any(type(x) is not int or x < 0 for x in counts) or sum(counts) != tokens.get(key):
+                return None
+
+    costs = [] if model_cost is None else [model_cost]
+    for launch in rec.get("astra_executions") or []:
+        if not isinstance(launch, dict):
+            return None
+        cost = launch.get("estimated_usd")
+        if (not launch.get("observed_model") or type(cost) not in (int, float)
+                or not math.isfinite(cost) or cost < 0):
+            return None
+        costs.append(cost)
+    return round(sum(costs), 6) if costs else None
 
 
 def metrics_rows(rec: dict, run: str, cost: bool, unpriced: set[str], outcome: str | None = None) -> list[dict]:
@@ -1705,11 +1775,25 @@ def metrics_rows(rec: dict, run: str, cost: bool, unpriced: set[str], outcome: s
         sum(1 for st in rec["steps"] if isinstance(st, dict) and st.get("state") == "not_applicable"),
     }
     empty = {k: None for k in METRICS_COLUMNS}
+    if cost:
+        empty[OBSERVED_COST] = None
     rows = [{**empty, **base, "kind": "run", **_elapsed_cols(rec.get("elapsed")), **_token_cols(rec.get("tokens")),
              "five_hour_start_at": start5.get("at"), "five_hour_start_pct": start5.get("percent_used"),
              "five_hour_end_at": end5.get("at"), "five_hour_end_pct": end5.get("percent_used")}]
+    row = rows[0]
+    for key in OUTCOME_FIELDS:
+        value = rec.get(key)
+        if (isinstance(value, bool) if key in ("verified", "first_pass_accepted")
+                else type(value) is int and value >= 0):
+            row[key] = value
+    if row["verified"] and (row["finished"] is not True or row["closure"] != "verified_complete"
+                            or row["unverified_criteria"] != 0):
+        row["verified"] = None
     if cost:
-        rows[0][COST_COLUMN] = _models_cost(rec.get("models") or {}, unpriced)
+        missing: set[str] = set()
+        row[COST_COLUMN] = _models_cost(rec.get("models") or {}, missing)
+        row[OBSERVED_COST] = observed_cost(rec, row[COST_COLUMN], missing)
+        unpriced.update(missing)
     for i, sec in enumerate(rec.get("sections") or []):
         if not isinstance(sec, dict):
             continue
@@ -1822,7 +1906,8 @@ def collect_metrics(kdir: Path, repo: str | None, since: str | None, until: str 
 PORTFOLIO_COLUMNS = (
     "repo", "runs", "recorded", "finished", "aborted", "abort_rate", "median_lead_s", "p90_lead_s",
     "median_active_s", "median_tokens", "total_tokens", "median_review_rounds", "rework_rate",
-    "first_date", "last_date",
+    "first_date", "last_date", "verified_issues", "first_pass_rate", "first_pass_observations",
+    "unverified_criteria", "rework_rounds",
 )
 PORTFOLIO_ALL = "(all)"
 
@@ -1855,6 +1940,10 @@ def portfolio_line(repo: str, runs: list[dict], cost: bool) -> dict:
     def whole(x: float | None) -> int | None:
         return None if x is None else round(x)
 
+    first = [r["first_pass_accepted"] for r in rec if r.get("first_pass_accepted") is not None]
+    known = [r for r in rec if r.get("verified") is not None and r.get("repo") and r.get("issue")]
+    verified = {(r["repo"].lower(), r["issue"]) for r in known if r["verified"]}
+    gaps, rework = vals("unverified_criteria"), vals("rework_rounds")
     rounds = vals("review_rounds")
     tokens = vals("total_tokens")
     lead = vals("lead_s")
@@ -1869,10 +1958,18 @@ def portfolio_line(repo: str, runs: list[dict], cost: bool) -> dict:
         "median_review_rounds": _quantile(rounds, 0.5),
         "rework_rate": round(sum(1 for x in rounds if x >= 2) / len(rounds), 4) if rounds else None,
         "first_date": dates[0] if dates else None, "last_date": dates[-1] if dates else None,
+        "verified_issues": len(verified) if known else None,
+        "first_pass_rate": round(sum(first) / len(first), 4) if first else None,
+        "first_pass_observations": len(first),
+        "unverified_criteria": int(sum(gaps)) if gaps else None,
+        "rework_rounds": int(sum(rework)) if rework else None,
     }
     if cost:
         c = vals(COST_COLUMN)
         line[COST_COLUMN] = round(sum(c), 2) if c else None
+        costs = vals(OBSERVED_COST)
+        complete = len(costs) == len(known) == len(runs)
+        line[VERIFIED_COST] = round(sum(costs) / len(verified), 6) if verified and complete else None
     return line
 
 
@@ -1907,7 +2004,8 @@ def portfolio_text(lines: list[dict], cost: bool) -> str:
         return "—" if x is None else f"{100 * x:.0f}%"
 
     head = ["repo", "runs", "fin", "abort", "lead p50", "lead p90", "active p50", "tokens p50", "tokens",
-            "rounds p50", "2+ rounds", "from", "to"] + (["cost (API est.)"] if cost else [])
+            "rounds p50", "2+ rounds", "from", "to", "verified", "first pass", "observed", "unverified AC",
+            "rework"] + (["cost (API est.)", "$/verified (est.)"] if cost else [])
     body = []
     for x in lines:
         cells = [x["repo"], str(x["runs"]), str(x["finished"]), pct(x["abort_rate"]),
@@ -1915,8 +2013,12 @@ def portfolio_text(lines: list[dict], cost: bool) -> str:
                  _fmt_duration(x["median_active_s"]), _fmt_tokens(x["median_tokens"]), _fmt_tokens(x["total_tokens"]),
                  "—" if x["median_review_rounds"] is None else f"{x['median_review_rounds']:g}",
                  pct(x["rework_rate"]), x["first_date"] or "—", x["last_date"] or "—"]
+        cells.extend([str(x["verified_issues"]) if x["verified_issues"] is not None else "—",
+                      pct(x["first_pass_rate"]), str(x["first_pass_observations"])])
+        cells.extend("—" if x[key] is None else str(x[key]) for key in ("unverified_criteria", "rework_rounds"))
         if cost:
             cells.append("—" if x[COST_COLUMN] is None else f"${x[COST_COLUMN]:,.2f}")
+            cells.append("—" if x[VERIFIED_COST] is None else f"${x[VERIFIED_COST]:,.6f}")
         body.append(cells)
     widths = [max(len(r[i]) for r in [head, *body]) for i in range(len(head))]
 
@@ -1948,7 +2050,7 @@ def cmd_metrics(a) -> int:
         print(f"note: {cost_note()}", file=sys.stderr)
     if a.by == "repo":
         rows = portfolio(rows, a.cost)
-        columns = list(PORTFOLIO_COLUMNS) + ([COST_COLUMN] if a.cost else [])
+        columns = list(PORTFOLIO_COLUMNS) + ([COST_COLUMN, VERIFIED_COST] if a.cost else [])
         if a.format == "text":
             print(portfolio_text(rows, a.cost) if rows else "no runs")
             return 0
@@ -1956,7 +2058,7 @@ def cmd_metrics(a) -> int:
         print("--format text needs --by repo", file=sys.stderr)
         return 2
     else:
-        columns = list(METRICS_COLUMNS) + ([COST_COLUMN] if a.cost else [])
+        columns = list(METRICS_COLUMNS) + ([OBSERVED_COST, COST_COLUMN] if a.cost else [])
     if a.format == "csv":
         w = csv.DictWriter(sys.stdout, fieldnames=columns, lineterminator="\n")
         w.writeheader()
@@ -3217,8 +3319,12 @@ def current_run(repo: str, num: int) -> int | None:
 
 def done_review_rounds(repo: str, num: int, run: int | None = None) -> int | None:
     """The done review's rounds in this run (None if it recorded none, or only in another run)."""
-    dr = load_evidence(repo, num).get("done_review")
-    if not isinstance(dr, dict) or not isinstance(dr.get("rounds"), int):
+    return _review_rounds(load_evidence(repo, num), run)
+
+
+def _review_rounds(data: dict, run: int | None) -> int | None:
+    dr = data.get("done_review")
+    if not isinstance(dr, dict) or type(dr.get("rounds")) is not int or dr["rounds"] < 1:
         return None
     if run is None or dr.get("run") != run:  # a run nobody can name takes no other run's rounds
         return None
@@ -3307,6 +3413,11 @@ def cmd_done_review(a) -> int:
             if same:
                 rounds -= 1
         rec = dict(result, head=head, pr=a.pr, rounds=rounds + 1, accepted_by_maintainer=False, run=run, at=_stamp())
+        # A subsequent head replaces the decisions. Retain the first observation only for the same scope.
+        if rec["rounds"] == 1 and rec["well_formed"]:
+            rec["first_pass_accepted"] = rec["verdict"] == "DONE"
+        elif same and prev.get("criteria") == criteria:
+            rec["first_pass_accepted"] = prev.get("first_pass_accepted")
     data["done_review"] = rec
     data["steps"].pop("8", None)  # a previous passing gate cannot outlive its review
     path = record_evidence(a, a.num, data)
@@ -4324,8 +4435,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--until", help="last start date, YYYY-MM-DD (inclusive)")
     p.add_argument("--format", choices=("json", "csv", "text"), default="json")
     p.add_argument("--by", choices=("repo",), help="the portfolio: one summary line per repository and (all)")
-    p.add_argument("--cost", action="store_true", help=f"add {COST_COLUMN}: an estimate at API list prices, "
-                                                        "not a subscription cost")
+    p.add_argument("--cost", action="store_true", help="estimate token and observed costs at API list prices "
+                                                        "and cost per verified issue with --by repo")
     p.add_argument("--stale-hours", type=float, default=STALE_HOURS,
                    help="a start marker without its record this long after the start is an aborted run")
     p = sub.add_parser("usage", help="token use and estimated API cost of every Claude Code and Codex session on "
