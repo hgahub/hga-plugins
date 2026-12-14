@@ -4,12 +4,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 node site/check-pilot.mjs
-node --test site/disclosure.test.mjs site/registry.test.mjs site/registry/staging/history.test.mjs
+node --test site/product.test.mjs site/disclosure.test.mjs site/registry.test.mjs site/registry/staging/history.test.mjs
 
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 export WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH="$tmp/logs"
 npm install --prefix "$tmp" --no-audit --no-fund --ignore-scripts wrangler@4.92.0 miniflare@4.20260515.0 playwright-core@1.65.1
+if [[ "${HGA_SITE_BROWSER:-}" == "1" ]]; then
+  node site/product.browser.mjs "$tmp/node_modules/playwright-core/index.mjs"
+fi
 wrangler="$tmp/node_modules/.bin/wrangler"
 "$wrangler" deploy --dry-run --config site/wrangler.jsonc --outdir "$tmp/pilot"
 "$wrangler" deploy --dry-run --config site/registry/wrangler.jsonc --outdir "$tmp/registry"

@@ -2,12 +2,32 @@
 
 This pilot turns a local HGA schema 1 JSON report into a limited disclosure. The developer supplies a public name, version and optional statements. There is no upload endpoint, account, persistent store or public index. Only files under `public/` ship.
 
+## Reader and developer paths
+
+Open `#example` for Tiny App, `#limits` for what the report can establish, and `#install` for the two CLI paths. The resources on the home page cover the issue workflow. The [follow-up draft](follow-up.md) stays outside the public asset set.
+
+On 2026-12-14 the [video](https://youtu.be/PjG8Qn52Rk0) resolved to YouTube and its oEmbed title matched the demo. [Substack](https://gbor517420.substack.com/p/from-idea-to-reviewed-pull-request) and [X](https://x.com/GHeizer18469) returned the expected article and profile titles. The [Medium walkthrough](https://medium.com/@hga.posta/how-i-make-claude-code-show-what-it-checked-20e4121392dd) matched its title and author in the web reader. A direct scripted request received a 403 challenge. Recheck all four manually before promotion. The page loads no external embeds.
+
+## Voluntary feedback
+
+Respondents open `#respond` after their first attempt. Completion means producing a local HTML report. Usefulness means that report helped the respondent decide what to do next. An incomplete attempt skips the usefulness question. Changing either answer resets consent. Only opting in and following the draft link hands two fixed values to the mail app. The respondent decides whether to send. Email reveals sender information and can include a signature. The page has no submission endpoint, tracking ID or persistent survey state.
+
+Manually extract one answer line per voluntary reply, excluding all mail metadata, and keep it outside the repository. Run `node site/tally.mjs` with the lines on standard input. For example, in a POSIX shell:
+
+```sh
+printf '%s\n' 'HGA1 first=yes useful=yes' 'HGA1 first=no useful=na' | node site/tally.mjs
+```
+
+This example gives 1/2 completed and 1/1 useful. Report counts alongside the rates. A zero denominator gives `null`. These are self-selected replies. There is no unique-user count or automatic deduplication. Retain only aggregates in project notes.
+
 ## Local checks
 
 From the repository root, use Node 22 and Python 3.
 
 ```sh
-node --test site/disclosure.test.mjs
+node --test site/disclosure.test.mjs site/product.test.mjs
+# With Chrome installed, pass the path to the Playwright Core 1.65.1 entry point.
+node site/product.browser.mjs /path/to/node_modules/playwright-core/index.mjs
 python3 -m http.server 8764 --directory site/public --bind 127.0.0.1
 ```
 
