@@ -20,7 +20,7 @@ def sample(hga, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(hga, "pr_view", lambda *_: dict(view))
     monkeypatch.setattr(hga, "default_branch", lambda _: "main")
     monkeypatch.setattr(hga, "issue_criteria", lambda *_: dict(criteria))
-    monkeypatch.setattr(hga, "ci_facts", lambda repo, head: checks)
+    monkeypatch.setattr(hga, "ci_facts", lambda repo, head: list(checks))
 
     def cli(*args, code=0):
         capsys.readouterr()
@@ -132,6 +132,28 @@ def test_no_implicit_pane_and_no_imported_pass(sample, tmp_path):
     for invalid in ("{", "[]", '{"schema": 1}', json.dumps(dict(json.loads(before), pr=42))):
         file.write_text(invalid, encoding="utf-8")
         assert "handover" in verify("--resume", str(file), code=4)
+
+
+def test_partial_reference_is_opt_in_and_keeps_deferred_criteria(sample, tmp_path):
+    _, review, verify, view, *_ = sample
+    view.update(body="Ref #17", closingIssuesReferences=[])
+    review("deferred")
+    assert "pr_references_issue" in verify("--claude", code=1)["unresolved"]
+    file = tmp_path / "partial.json"
+    result = verify("--claude", "--partial", "--export", str(file), code=1)
+    assert result["unresolved"] == ["C2"] and not result["verified"]
+    assert result["criteria"]["C2"]["status"] == "deferred"
+    resumed = verify("--claude", "--partial", "--resume", str(file), code=1)
+    assert resumed["unresolved"] == ["C2"]
+    assert "pr_references_issue" in verify("--claude", "--resume", str(file), code=1)["unresolved"]
+
+
+@pytest.mark.parametrize("body, refs", [("Ref #170", []), ("Ref #17", [{"number": 17}])])
+def test_partial_requires_correct_reference_without_closing_issue(sample, body, refs):
+    _, review, verify, view, *_ = sample
+    view.update(body=body, closingIssuesReferences=refs)
+    review("met")
+    assert verify("--claude", "--partial", code=1)["unresolved"] == ["pr_references_issue"]
 
 
 def test_wrong_pr_and_invalid_review_cannot_verify(sample, hga):

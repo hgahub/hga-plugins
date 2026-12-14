@@ -152,6 +152,8 @@ run on Codex still stops at step 7.
 1. Run `HGA verify OWNER/REPO N --pr PR`. It reads the live open PR, CI on its full head SHA, and the
    current issue's Acceptance criteria. Add `--worktree DIR` to check the local HEAD too. Without an
    evidence source every criterion starts as `not checked`.
+   For a PR covering only part of the issue, pass `--partial` on each check, including `--resume`.
+   This requires `Ref #N` without closing the issue. Deferred criteria remain unresolved.
 2. Select exactly one source of local evidence. Use `--claude` for Claude Code's existing done-review
    record, or `--run ID --rev R` for the chosen portable run. Verify reads the same criterion decisions
    as [done-review](references/done-review.md). Only use a fresh independent reviewer's original response.

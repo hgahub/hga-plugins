@@ -3,7 +3,7 @@ measurement, bot review requests and waiting, dependencies and triage.
 
 Subcommands (GitHub calls go through the `gh` CLI; standard library only):
 
-  verify <owner/repo> <n> --pr N [--run ID --rev R | --claude] [--worktree DIR] [--export FILE] [--resume FILE]
+  verify <owner/repo> <n> --pr N [--partial] [--run ID --rev R | --claude] [--worktree DIR] [--export FILE] [--resume FILE]
       Compare current criteria with local evidence and live CI. A handover alone cannot verify completion.
   astra <owner/repo> <n> [--project TITLE] [--phase PHASE] [--dry-run | --launch --host-opt-in --run ID --rev N]
       Preview effort by default. Launch only with an explicit prompt on stdin and approval for this task.
@@ -4196,7 +4196,7 @@ def cmd_verify(a) -> int:
         current = pr_view(a.repo, a.pr)
         if current.get("number") != a.pr or current.get("state") != "OPEN" or current.get("headRefOid") != head:
             raise RuntimeError("PR changed during verification: retry")
-        checks.extend(pr_facts(a.repo, a.num, a.pr, a.worktree, current))
+        checks.extend(pr_facts(a.repo, a.num, a.pr, a.worktree, current, a.partial))
     except (ValueError, KeyError, SystemExit) as exc:
         raise RuntimeError(f"cannot verify PR: {exc}") from exc
 
@@ -4428,6 +4428,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("num", type=int)
     p.add_argument("--pr", type=int, required=True)
     p.add_argument("--worktree", help="also require the checkout HEAD to match the PR")
+    p.add_argument("--partial", action="store_true", help="require `Ref #n` for a partial PR without closing the issue")
     p.add_argument("--claude", action="store_true", help="read the local Claude evidence instead of a portable run")
     p.add_argument("--export", metavar="NEW_FILE", help="write a minimal handover without evidence text")
     p.add_argument("--resume", metavar="FILE", help="compare a prior handover with live data")
