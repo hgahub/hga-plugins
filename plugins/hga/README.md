@@ -140,6 +140,12 @@ tool in Plan mode, otherwise as numbered options in text, and the skill waits fo
 On this branch, use `$hga:issue <issue URL>` for the [portable workflow](skills/issue/SKILL.md#portable-runs)
 through a draft PR. It stores private checklist and evidence snapshots in `~/.hga/state/issues.sqlite3`.
 Use a version containing this change. The stable 1.5.0 package predates it.
+
+To [verify a PR and hand it over](skills/issue/SKILL.md#verify-a-pr-and-hand-it-over), run
+`python3 plugins/hga/skills/issue/scripts/hga_issue.py verify OWNER/REPO N --pr PR --run ID --rev R`.
+Use `--claude` instead of the run selectors to read a local Claude review. Add `--export NEW_FILE` or
+`--resume FILE` to move decisions between hosts. A handover alone cannot verify a requirement.
+
 [Preview Astra effort](skills/issue/SKILL.md#astra-effort-per-task) for an issue with
 `python3 plugins/hga/skills/issue/scripts/hga_issue.py astra OWNER/REPO N --dry-run` from the repository root.
 Launching a separate Codex task requires explicit host opt-in and a portable run.
@@ -161,7 +167,7 @@ instead. **not available**: the feature does not run there. **not tested**: nobo
 | [`/hga:intent`](skills/intent/SKILL.md) | works | works | not tested | works through issue creation, portable handoff on this branch |
 | [`/hga:new-issue`](skills/new-issue/SKILL.md) | works | works | not tested | works |
 | [`/hga:triage`](skills/triage/SKILL.md) branches A–C | works | works | not tested | works — branches A and B measured, C not tested |
-| [`/hga:issue`](skills/issue/SKILL.md) | works | works | not tested | portable helper through draft PR on this branch |
+| [`/hga:issue`](skills/issue/SKILL.md) | works | works | not tested | portable implementation through draft PR, separate PR verification and handover on this branch |
 | [`/hga:knowledge`](skills/knowledge/SKILL.md) | works | works | not tested | works |
 | [`/hga:app-review`](skills/app-review/SKILL.md) | not tested — `claude -p` did not start (expired login) | works | not tested | works — analyzers not installed, so their checks are not assessed |
 | [Panes and progress band](#the-panes) (`/hga:issue` needs their hooks module) | not tested — the `mcp__hga__*` tools load, the display was not checked | works | not tested — the `mcp__hga__*` tools load, the display was not checked | not available — the skills go on without them |

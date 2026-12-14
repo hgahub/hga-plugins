@@ -3,6 +3,8 @@ measurement, bot review requests and waiting, dependencies and triage.
 
 Subcommands (GitHub calls go through the `gh` CLI; standard library only):
 
+  verify <owner/repo> <n> --pr N [--partial] [--run ID --rev R | --claude] [--worktree DIR] [--export FILE] [--resume FILE]
+      Compare current criteria with local evidence and live CI. A handover alone cannot verify completion.
   astra <owner/repo> <n> [--project TITLE] [--phase PHASE] [--dry-run | --launch --host-opt-in --run ID --rev N]
       Preview effort by default. Launch only with an explicit prompt on stdin and approval for this task.
   run-start <owner/repo> <n> [--verb implement]
@@ -2937,14 +2939,13 @@ def closing_refs(repo: str, view: dict) -> list[int]:
     return out
 
 
-def pr_facts(repo: str, num: int, pr: int, wt: str, view: dict, partial: bool = False) -> list[dict]:
-    head = git(wt, "rev-parse", "HEAD")
-    pr_head = view.get("headRefOid") or ""
-    facts = [
-        fact("pr_open", view.get("state") == "OPEN", f"PR #{pr} is {view.get('state')}"),
-        fact("pr_head_matches", head is not None and pr_head == head,
-             f"PR head {pr_head[:7] or '(none)'}, worktree HEAD {head[:7] if head else '(not a git checkout)'}"),
-    ]
+def pr_facts(repo: str, num: int, pr: int, wt: str | None, view: dict, partial: bool = False) -> list[dict]:
+    facts = [fact("pr_open", view.get("state") == "OPEN", f"PR #{pr} is {view.get('state')}")]
+    if wt is not None:  # Step 7 requires a checkout. Read-only verification can run on another host.
+        head = git(wt, "rev-parse", "HEAD")
+        pr_head = view.get("headRefOid") or ""
+        facts.append(fact("pr_head_matches", head is not None and pr_head == head,
+                          f"PR head {pr_head[:7] or '(none)'}, worktree HEAD {head[:7] if head else '(not a git checkout)'}"))
     refs = closing_refs(repo, view)
     listed = ", ".join(f"#{n}" for n in refs) or "nothing"
     # Step 7.1's `Ref #n` cases: the maintainer's closing label, a PR that does only part of the issue, and a base
@@ -3098,12 +3099,15 @@ def issue_criteria(repo: str, num: int) -> dict[str, str]:
     return acceptance_criteria(rest_issue_row(repo, num).get("body") or "")
 
 
+REVIEW_STATUSES = ("met", "gap", "not checked", "deferred")
+
+
 def decision_verdict(criteria: dict, decisions: dict) -> str | None:
     """Reused when recording and at step 8. None means incomplete or invalid evidence."""
     if not criteria or not isinstance(decisions, dict) or decisions.keys() != criteria.keys():
         return None
     for row in decisions.values():
-        if not isinstance(row, dict) or row.get("status") not in ("met", "gap", "not checked", "deferred"):
+        if not isinstance(row, dict) or row.get("status") not in REVIEW_STATUSES:
             return None
         evidence = row.get("evidence")
         if not isinstance(evidence, str) or not evidence.strip() or evidence.strip().lower() in ("-", "—", "n/a"):
@@ -3111,10 +3115,14 @@ def decision_verdict(criteria: dict, decisions: dict) -> str | None:
     return "DONE" if all(row["status"] == "met" for row in decisions.values()) else "NOT DONE"
 
 
-def review_header(issue: str, pr: int, head: str, criteria: dict) -> str:
+def review_scope(issue: str, pr: int, head: str, criteria: dict) -> str:
     """Bind the reviewer input before dispatch, including same-count issue edits."""
     scope = json.dumps([issue.lower(), pr, head.lower(), criteria], sort_keys=True).encode()
-    return f"HEAD: {head.lower()}\nSCOPE: {hashlib.sha256(scope).hexdigest()}"
+    return hashlib.sha256(scope).hexdigest()
+
+
+def review_header(issue: str, pr: int, head: str, criteria: dict) -> str:
+    return f"HEAD: {head.lower()}\nSCOPE: {review_scope(issue, pr, head, criteria)}"
 
 
 def parse_done_review(text: str, criteria: dict, header: str) -> dict:
@@ -4130,6 +4138,110 @@ def record_evidence(a, num, data):
     return run.commit()
 
 
+# --- portable, read-only PR verification -----------------------------------------------------------
+
+def read_handover(path: str, issue: str, pr: int, head: str, scope: str, criteria: dict) -> dict:
+    """Only carry forward historical status labels. Never trust a saved verdict, action or CI result."""
+    try:
+        old = json.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as e:
+        raise RuntimeError(f"cannot read handover: {e}") from e
+    if (not isinstance(old, dict) or type(old.get("schema")) is not int or old["schema"] != 1
+            or old.get("issue") != issue or type(old.get("pr")) is not int or old["pr"] != pr):
+        raise RuntimeError("invalid handover schema or different issue/PR")
+    decisions = old.get("decisions")
+    if (not isinstance(old.get("head"), str) or not re.fullmatch("[0-9a-f]{40}", old["head"])
+            or not isinstance(old.get("scope"), str) or not re.fullmatch("[0-9a-f]{64}", old["scope"])
+            or not isinstance(decisions, dict) or not decisions
+            or any(not re.fullmatch(r"C[1-9]\d*", k) or v not in REVIEW_STATUSES for k, v in decisions.items())
+            or not isinstance(old.get("unresolved"), list) or not isinstance(old.get("next_action"), str)):
+        raise RuntimeError("invalid handover fields")
+    stale = old["head"] != head or old["scope"] != scope
+    if not stale and decisions.keys() != criteria.keys():
+        raise RuntimeError("handover decisions do not match the criteria")
+    return {"stale": stale, "decisions": {} if stale else decisions}
+
+
+def verification_rows(review, issue, pr, head, criteria):
+    """The local done-review record is the only evidence source, including after a handover."""
+    rows = {cid: dict(text=text, status="not checked", evidence=None) for cid, text in criteria.items()}
+    if not isinstance(review, dict):
+        return "missing", rows
+    if review.get("pr") != pr or review.get("head") != head or review.get("criteria") != criteria:
+        return "stale", rows
+    if (not valid_review(review, criteria, issue)
+            or (review.get("accepted_by_maintainer") and review["verdict"] == "DONE")):
+        return "invalid", rows
+    for cid, decision in review["decisions"].items():
+        rows[cid].update(status=decision["status"], evidence=decision["evidence"])
+    return ("exception" if review.get("accepted_by_maintainer") else "current"), rows
+
+
+def cmd_verify(a) -> int:
+    run = getattr(a, "portable", None)
+    if a.claude and run:
+        raise RuntimeError("choose either --claude or --run and --rev")
+    if not re.fullmatch(r"[\w.-]+/[\w.-]+", a.repo) or a.num <= 0 or a.pr <= 0:
+        raise RuntimeError("verify needs owner/repo and positive issue and PR numbers")
+    issue = f"{a.repo.lower()}#{a.num}"
+    try:
+        view = pr_view(a.repo, a.pr)
+        head = view.get("headRefOid")
+        if (view.get("number") != a.pr or view.get("state") != "OPEN"
+                or not isinstance(head, str) or not re.fullmatch("[0-9a-f]{40}", head)):
+            raise RuntimeError("verify needs the open PR and its full head SHA")
+        checks = ci_facts(a.repo, head)
+        criteria = issue_criteria(a.repo, a.num)
+        # Re-read after the network checks. Do not export a result for a superseded commit.
+        current = pr_view(a.repo, a.pr)
+        if current.get("number") != a.pr or current.get("state") != "OPEN" or current.get("headRefOid") != head:
+            raise RuntimeError("PR changed during verification: retry")
+        checks.extend(pr_facts(a.repo, a.num, a.pr, a.worktree, current, a.partial))
+    except (ValueError, KeyError, SystemExit) as exc:
+        raise RuntimeError(f"cannot verify PR: {exc}") from exc
+
+    scope = review_scope(issue, a.pr, head, criteria)
+    previous = read_handover(a.resume, issue, a.pr, head, scope, criteria) if a.resume else None
+    if run:
+        from issue_state import Run
+        if Run.read(a.repo, a.num, run.run).revision != run.revision:
+            raise RuntimeError("run revision changed during verification: retry")
+    data = command_evidence(a, a.num) if run or a.claude else {}
+    review, rows = verification_rows(data.get("done_review"), issue, a.pr, head, criteria)
+    decisions = {cid: row["status"] for cid, row in rows.items()}
+    unresolved = [check["name"] for check in checks if not check["ok"]]
+    unresolved.extend(cid for cid, status in decisions.items() if status != "met")
+    # Another handover must not silently erase a same-scope gap, even on a host without local evidence.
+    outgoing = decisions.copy()
+    if previous:
+        for cid, status in previous["decisions"].items():
+            if status in ("gap", "deferred") and decisions[cid] in ("met", "not checked"):
+                outgoing[cid] = status
+                if decisions[cid] == "met":
+                    unresolved.append(f"conflict:{cid}")
+    if not unresolved:
+        action = "Continue the normal review workflow. This check grants no merge approval."
+    elif "pr_head_matches" in unresolved or "pr_references_issue" in unresolved:
+        action = "Check out the PR head and confirm the issue reference before reviewing."
+    elif review in ("missing", "stale", "invalid"):
+        action = "Obtain a fresh done-review for the current HEAD and criteria, then verify again."
+    else:
+        action = "Resolve " + ", ".join(unresolved) + " and verify again."
+
+    handover = dict(schema=1, issue=issue, pr=a.pr, head=head, scope=scope, decisions=outgoing,
+                    unresolved=unresolved, next_action=action)
+    if a.export:
+        try:
+            with Path(a.export).open("x", encoding="utf-8", newline="\n") as out:
+                json.dump(handover, out, indent=2)
+                out.write("\n")
+        except OSError as exc:
+            raise RuntimeError(f"cannot create handover: {exc}") from exc
+    print(json.dumps(dict(handover, decisions=decisions, verified=not unresolved, criteria=rows, review=review,
+                          checks=checks, previous=previous), ensure_ascii=False))
+    return 1 if unresolved else 0
+
+
 def cmd_astra(a) -> int:
     import astra_effort
 
@@ -4164,7 +4276,7 @@ def cmd_astra(a) -> int:
 
 
 PORTABLE_HANDLERS = {
-    "astra": cmd_astra,
+    "verify": cmd_verify, "astra": cmd_astra,
     "gate": cmd_gate, "evidence": cmd_evidence, "done-review": cmd_done_review,
     "review-wait": cmd_review_wait, "metrics-start": cmd_metrics_start, "metrics-record": cmd_metrics_record,
 }
@@ -4311,6 +4423,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("repo")
     p.add_argument("--project")
     p.add_argument("--json", action="store_true", help="machine output (the hga plugin's triage panel)")
+    p = sub.add_parser("verify", allow_abbrev=False, help="check the current PR against issue criteria without recording a verdict")
+    p.add_argument("repo")
+    p.add_argument("num", type=int)
+    p.add_argument("--pr", type=int, required=True)
+    p.add_argument("--worktree", help="also require the checkout HEAD to match the PR")
+    p.add_argument("--partial", action="store_true", help="require `Ref #n` for a partial PR without closing the issue")
+    p.add_argument("--claude", action="store_true", help="read the local Claude evidence instead of a portable run")
+    p.add_argument("--export", metavar="NEW_FILE", help="write a minimal handover without evidence text")
+    p.add_argument("--resume", metavar="FILE", help="compare a prior handover with live data")
     p = sub.add_parser("astra", allow_abbrev=False, help="preview a task's Astra effort or opt into one new Codex execution")
     p.add_argument("repo")
     p.add_argument("num", type=int)

@@ -1,6 +1,6 @@
 ---
 name: issue
-description: "On Codex use the portable issue workflow through a draft PR. Use when the user asks to take a GitHub issue end to end — claim it (Slack or GitHub), set it In Progress, implement it in an isolated worktree, test it (automated + live in Chrome or the built-in browser), open a PR, get it reviewed (local code-review, optionally Codex, Copilot or Greptile, with a round limit — closing the review is the maintainer's call), fix the findings, set it In Review, clean up, update the knowledge base, and report last with measured time / difficulty / token use — every step tracked on a verified checklist (✅ only with read-back evidence). Works for any GitHub repository. Triggers include \"take issue 142 end to end\", \"implement #142\", \"do this issue up to a PR\", \"work on this issue\", or a pasted github.com/<owner>/<repo>/issues/N link with a request to do it."
+description: "Verify an existing PR against an issue and export or resume a handover on Codex or Claude. For implementation use the portable workflow through a draft PR on Codex. Use when the user asks to take a GitHub issue end to end — claim it (Slack or GitHub), set it In Progress, implement it in an isolated worktree, test it (automated + live in Chrome or the built-in browser), open a PR, get it reviewed (local code-review, optionally Codex, Copilot or Greptile, with a round limit — closing the review is the maintainer's call), fix the findings, set it In Review, clean up, update the knowledge base, and report last with measured time / difficulty / token use — every step tracked on a verified checklist (✅ only with read-back evidence). Works for any GitHub repository. Triggers include \"take issue 142 end to end\", \"implement #142\", \"do this issue up to a PR\", \"work on this issue\", or a pasted github.com/<owner>/<repo>/issues/N link with a request to do it."
 user-invocable: true
 argument-hint: "<issue URL | owner/repo#number> [e.g. https://github.com/acme/web-app/issues/142]"
 ---
@@ -15,6 +15,9 @@ the folder of this file. Python 3.9+ is required. On Windows try `py -3`, then `
 tool (`request_user_input` on Codex) or ask in text. Give Codex users `$hga:<name> …` for `/hga:<name> …`.
 `hga:init` and `hga:dashboard` start only by the user's own command. Never load them as a fallback.
 The dashboard runs only under Claude Code.
+
+For a request to verify an existing PR or resume a handover, use **Verify a PR and hand it over** below
+and stop after reporting the result. Do not start the implementation workflow.
 
 On Codex use **portable runs** below, including when a Claude session is also open. Start in the repository,
 use the host's branch prefix and worktree location, and respect its permissions for external messages and writes.
@@ -139,6 +142,46 @@ including evidence, command lines and paths. Keep this directory private. Metric
 the run ID in their filenames. Without transcripts, token and active-time figures stay unknown.
 Claude users can view a snapshot with `/issue-pane OWNER/REPO#N ID`. Repeat to refresh, or use
 `/issue-pane clear` to return to the session. A missing pane does not affect a portable run.
+
+### Verify a PR and hand it over
+
+For a verification request on an existing PR, start here on either host. This separate read-only check
+does not claim an issue, change a PR, write checklist evidence or grant approval. A normal implementation
+run on Codex still stops at step 7.
+
+1. Run `HGA verify OWNER/REPO N --pr PR`. It reads the live open PR, CI on its full head SHA, and the
+   current issue's Acceptance criteria. Add `--worktree DIR` to check the local HEAD too. Without an
+   evidence source every criterion starts as `not checked`.
+   For a PR covering only part of the issue, pass `--partial` on each check, including `--resume`.
+   This requires `Ref #N` without closing the issue. Deferred criteria remain unresolved.
+2. Select exactly one source of local evidence. Use `--claude` for Claude Code's existing done-review
+   record, or `--run ID --rev R` for the chosen portable run. Verify reads the same criterion decisions
+   as [done-review](references/done-review.md). Only use a fresh independent reviewer's original response.
+   Never change a review header, treat a maintainer exception as verified, or infer a requirement from CI.
+3. Add `--export NEW_FILE` for a private handover. Pick a new path outside Git. Only the issue, PR,
+   head, scope digest, decision labels by criterion, unresolved IDs and next action travel. Keep stdout
+   local because the full JSON report contains the actual criteria and reviewer evidence.
+4. On the receiving host use `--resume FILE` with the same issue and PR. GitHub is read again. Changed
+   head or criteria discard previous decisions. Matching labels are context only. Recheck the code and
+   supply current local evidence. A contradictory same-head gap needs reconciliation.
+
+In this example, sample PR 11 implements issue 17.
+
+```text
+HGA verify acme/tool 17 --pr 11 --claude --export handover.json
+HGA verify acme/tool 17 --pr 11 --resume handover.json --run ID --rev R
+```
+
+Claude's review finds that export works but C2 still exposes personal data. Even with twelve passing
+checks the first command exits 1 with C2 unresolved. Codex sees that gap under `previous.decisions`.
+On a different machine start a private `run-start OWNER/REPO N --verb verify` once if needed.
+Use `done-review --prepare` and `done-review --file` with that run's current selectors and the live SHA.
+Read back the revision, then repeat verification. Never copy a SQLite database or a session log.
+
+Exit 0 means current evidence covers every criterion and the PR checks allow proceeding. Exit 1 means
+unresolved checks (the handover is still written). Exit 4 means the input or live state could not be
+verified. No CI is reported explicitly under the existing CI policy. This command checks consistency,
+not the reviewer's identity, the truth of citations or the remaining workflow steps.
 
 ### Astra effort per task
 
