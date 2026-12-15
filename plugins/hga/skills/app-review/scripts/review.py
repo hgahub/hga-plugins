@@ -1341,14 +1341,16 @@ def inspect_source(repo: Path, scan_data: dict, rel: Optional[str], start: int, 
     text = read_text(repo, rel)
     if text is None or "PRIVATE KEY-----" in text:
         raise UsageError("unavailable, binary, oversized or private key file")
-    # Mask before truncating. Withhold entire matching lines, including quoted assignments.
-    lines = text.splitlines()
-    if len(mask(text).splitlines()) != len(lines):
+    # Check the matches themselves before slicing. Masking can preserve line breaks.
+    assignment = re.compile(r"""(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|token)\b['"]?\s*[:=]\s*""")
+    patterns = [rx for _, rx in engine.SECRET_PATTERNS] + [assignment]
+    # A trailing line break also counts when the value starts on the next line.
+    if any(m[0].splitlines() != [m[0]] for rx in patterns for m in rx.finditer(text)):
         raise UsageError("cannot safely inspect a multiline credential")
+    lines = text.splitlines()
     result = []
     for line in lines[offset:offset + count]:
-        sensitive = any(rx.search(line) for _, rx in engine.SECRET_PATTERNS)
-        if sensitive or re.search(r"""(?i)\b(password|passwd|pwd|secret|api[_-]?key|token)\b['"]?\s*[:=]""", line):
+        if any(rx.search(line) for rx in patterns):
             result.append("[masked]")
         else:
             result.append(line[:500])

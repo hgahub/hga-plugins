@@ -33,7 +33,7 @@ $ErrorActionPreference = 'Stop'
 Get-Command git,codex,py -ErrorAction Stop | Select-Object Name,Source
 py -3 -I -c "import sys; print(sys.executable,sys.version); sys.exit(sys.version_info < (3,9))"
 if ($LASTEXITCODE) { throw 'Python 3.9+ required. Check the launcher and Store aliases.' }
-$zip = Get-Item .\HGA-App-Review-1.0.1.zip
+$zip = Get-Item .\HGA-App-Review-1.0.2.zip
 $hash = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash
 if ($hash -ne ((Get-Content "$($zip.FullName).sha256" -Raw) -split '\s+')[0]) { throw 'Checksum mismatch' }
 $test = Join-Path $env:TEMP ("hga-" + [guid]::NewGuid().ToString('N'))
@@ -59,7 +59,7 @@ same three Codex commands with the absolute market path. Expect one enabled test
 For the user-facing check use a dedicated Windows test user or VM and a separate Desktop profile.
 In that test environment register the same marketplace with the profile used by Desktop. Changing
 CODEX_HOME in a shell alone cannot redirect a running app. Confirm that the plugin card shows
-**HGA App Review 1.0.1**, one skill and the expected icon. Open a local thread with the plugin
+**HGA App Review 1.0.2**, one skill and the expected icon. Open a local thread with the plugin
 and confirm that its skill resolves under the test profile. Stop if the normal profile is active.
 Use a scratch directory outside the project. Verify write access before each stage. If Windows
 reports error 3 or 5, use a fresh writable directory and start the review over.
@@ -86,7 +86,12 @@ with an initial Git commit. Record the OS, client build, package hash and observ
    the Hungarian request without manual selection. Leave unrelated sessions and history alone.
 6. For an optional analyzer test use harmless stand-ins. Select only Syft and check that other
    binaries receive no calls, including version probes. Never send real dependency data during this test.
-7. Save sanitized results only. Close the test client and remove only the disposable profile,
+7. In a separate synthetic checkout, track files with a password key on one line and a synthetic
+   value on the next. Test both LF and CRLF. After a strict scan, run the installed `inspect` on
+   each file and again with `--start 2 --count 1`. Expect exit 2, empty stdout and no marker in
+   stderr. The reader refuses the whole file. Do not retry with a raw read. In a separate file
+   an inline assignment should still return `[masked]` and preserve adjacent ordinary lines.
+8. Save sanitized results only. Close the test client and remove only the disposable profile,
    marketplace, checkout and scratch files. The test does not require an upload.
 
 ## Directory readiness

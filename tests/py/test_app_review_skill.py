@@ -1149,6 +1149,23 @@ def test_inspect_only_masked_tracked_strict_source(tmp_path, gitenv):
     inspect("--path", name, expected=2)
 
 
+@pytest.mark.parametrize("eol", [b"\n", b"\r\n"], ids=["lf", "crlf"])
+def test_inspect_rejects_multiline_credentials_before_slicing(tmp_path, gitenv, eol):
+    marker = "synthetic" + "12345678901234567890"
+    repo = make_repo(tmp_path / "repo", {"README.md": "safe"})
+    prefixes = {"plain": "password:", "quoted": '"token":', "auth": "Bearer"}
+    for name, prefix in prefixes.items():
+        (repo / name).write_bytes(prefix.encode() + eol + b"  " + marker.encode() + eol)
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, capture_output=True)
+    scan = tmp_path / "scan.json"
+    assert cli("scan", repo, "--strict", "--no-tools", "-o", scan).returncode == 0
+    for name in prefixes:
+        for window in ([], ["--start", 2, "--count", 1]):
+            proc = cli("inspect", repo, "--scan", scan, "--path", name, *window)
+            assert not proc.stdout and marker not in proc.stderr
+            assert proc.returncode == 2 and "multiline credential" in proc.stderr
+
+
 def test_strict_reassessment_is_not_a_source_fix(tmp_path, gitenv):
     repo = make_repo(tmp_path / "r", {"README.md": "one\ntwo\nthree\n"})
     data = rv.scan(repo, "en", False, strict=True)
