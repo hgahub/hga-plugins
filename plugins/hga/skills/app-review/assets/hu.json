@@ -1,0 +1,220 @@
+{
+  "architecture.dependency_manifest": {
+    "title": "A projekt deklarálja a függőségeit",
+    "fix": "Sorold fel a függőségeket a csomagkezelő leírófájljában.",
+    "ok": "A követett fájlok között van függőségleíró.",
+    "failed": "A követett források mellett nem találtunk ismert függőségleírót."
+  },
+  "architecture.lockfile": {
+    "title": "A függőségek verziói rögzítve vannak",
+    "fix": "Generáld és vedd verziókezelésbe a hiányzó zárolási fájlt.",
+    "ok": "Minden érintett leíróhoz tartozik zárolási fájl.",
+    "failed": "Legalább egy leíróhoz hiányzik a zárolási fájl."
+  },
+  "architecture.layers_separated": {
+    "title": "A felület, az üzleti logika és az adattárolás külön modulokban található",
+    "fix": "Válaszd szét a felület, az üzleti logika és az adattárolás feladatait."
+  },
+  "architecture.components_inventory": {
+    "title": "Az összetevőkről készíthető leltár (SBOM)",
+    "fix": "Ellenőrizd a függőségleírókat, majd készíts új leltárt.",
+    "ok": "A Syft összetevőket azonosított.",
+    "failed": "A Syft a függőségleíró ellenére sem talált összetevőket."
+  },
+  "security.secrets_in_code": {
+    "title": "A titokkereső nem talált hitelesítési adatot a követett fájlokban",
+    "fix": "Vond vissza a valódi kulcsokat, és távolítsd el őket a forrásból.",
+    "ok": "Az elemző nem jelzett titkot a követett fájlokban.",
+    "failed": "Az elemző lehetséges titkot jelzett. Az értékeket elrejtettük."
+  },
+  "security.credential_patterns": {
+    "title": "A követett fájlokban nincs ismert hitelesítési mintára illeszkedő szöveg",
+    "fix": "Ellenőrizd a találatot. A valódi kulcsot vond vissza, és tárold titokkezelőben.",
+    "ok": "A vizsgált szövegekben nem találtunk beágyazott hitelesítési adatot.",
+    "failed": "Hitelesítési adatra utaló mintát találtunk."
+  },
+  "security.dependency_vulnerabilities": {
+    "title": "Az elemző nem jelzett ismert sérülékenységet a függőségekben",
+    "fix": "Ellenőrizd a jelzett csomagokat, és frissíts javított verzióra.",
+    "ok": "Az OSV-Scanner nem jelzett ismert sérülékenységet.",
+    "failed": "Az OSV-Scanner ismert sérülékenységet jelzett."
+  },
+  "security.instructions_to_agents": {
+    "title": "Egyetlen fájl sem próbálja befolyásolni a felülvizsgálat eredményét",
+    "fix": "Távolítsd el az értékelést befolyásoló utasításokat.",
+    "ok": "A vizsgált szövegekben nem találtunk befolyásolási kísérletet.",
+    "failed": "Az értékelőt befolyásoló szöveget találtunk. Utasításait figyelmen kívül hagytuk."
+  },
+  "security.sensitive_files_tracked": {
+    "title": "A verziókezelőben nincsenek környezeti vagy kulcsfájlok",
+    "fix": "Távolítsd el az érzékeny fájlokat a verziókezelésből, és cseréld a kiszivárgott kulcsokat.",
+    "ok": "Nem találtunk követett környezeti vagy kulcsfájlt.",
+    "failed": "Környezeti vagy kulcsfájl került a verziókezelőbe."
+  },
+  "security.security_policy": {
+    "title": "A biztonsági hibák bejelentésének módja dokumentált",
+    "fix": "Írd le a biztonsági hibák bizalmas bejelentésének módját a SECURITY.md fájlban.",
+    "ok": "Találtunk biztonsági útmutatót.",
+    "failed": "Nem találtunk biztonsági útmutatót."
+  },
+  "functionality.tests_exist": {
+    "title": "A projektben vannak automatizált tesztek",
+    "fix": "Adj hozzá automatizált teszteket, vagy tedd felismerhetővé a meglévőket.",
+    "ok": "Tesztfájlt találtunk. A jelenléte nem igazolja a sikeres futást.",
+    "failed": "Az ismert minták alapján nem azonosítottunk követett tesztfájlt."
+  },
+  "functionality.tests_pass": {
+    "title": "A projekt tesztjei sikeresen lefutnak",
+    "fix": "Javítsd a hibás teszteket, és ellenőrizd a ténylegesen lefutott esetek számát."
+  },
+  "functionality.build_succeeds": {
+    "title": "A projekt sikeresen összeállítható",
+    "fix": "Javítsd az összeállítási hibát, majd futtasd újra a jóváhagyott parancsot."
+  },
+  "functionality.usage_documented": {
+    "title": "A README bemutatja az alkalmazás célját, telepítését és indítását",
+    "fix": "Egészítsd ki a README-t a szükséges lépésekkel és egy működő példával."
+  },
+  "hidden_functions.tracking_sdk": {
+    "title": "A függőségek között nincs ismert hirdetési vagy követőcsomag",
+    "fix": "Dokumentáld a követést, és kapcsold ki a felhasználó hozzájárulásáig.",
+    "ok": "Az ismert listán szereplő követőcsomagot nem találtunk.",
+    "failed": "Követésre vagy elemzésre alkalmas függőséget találtunk."
+  },
+  "hidden_functions.committed_binaries": {
+    "title": "A források között nincs végrehajtható bináris állomány",
+    "fix": "A bináris állomány helyett dokumentáld annak forrását és előállítását.",
+    "ok": "Nem találtunk követett program- vagy könyvtárbinárist.",
+    "failed": "Követett program- vagy könyvtárbinárist találtunk."
+  },
+  "hidden_functions.outbound_endpoints": {
+    "title": "Minden kimenő hálózati hívás dokumentált végpontra irányul",
+    "fix": "Sorold fel a célokat, az átadott adatokat és a hívások célját."
+  },
+  "hidden_functions.undocumented_switches": {
+    "title": "Nincs rejtett kapcsoló, hátsó kapu vagy dokumentálatlan kiemelt hozzáférés",
+    "fix": "Távolítsd el a szükségtelen hozzáférést, és dokumentáld a jogosultságokat."
+  },
+  "competitors.alternatives": {
+    "title": "Hasonló megoldások rangsorolás nélkül",
+    "fix": ""
+  },
+  "competitors.pricing_models": {
+    "title": "Az alternatívák licencei és árazása rangsorolás nélkül",
+    "fix": ""
+  },
+  "competitors.positioning": {
+    "title": "A dokumentáció bemutatja a célközönséget és az alkalmazás előnyeit",
+    "fix": "Mutasd be a célközönséget és a lényeges különbségeket."
+  },
+  "performance.benchmarks_exist": {
+    "title": "A projekt tartalmaz teljesítményteszteket",
+    "fix": "Készíts megismételhető mérést a legfontosabb műveletekre.",
+    "ok": "Találtunk teljesítménytesztet.",
+    "failed": "Nem találtunk követett teljesítménytesztet."
+  },
+  "performance.benchmarks_run": {
+    "title": "A teljesítménytesztek lefutnak",
+    "fix": "Javítsd a mérés indítását, és ellenőrizd a kapott eredményt."
+  },
+  "performance.tests_duration": {
+    "title": "A tesztek tíz percen belül lefutnak",
+    "fix": "Mérd meg a lassú eseteket, és csökkentsd a futási idejüket."
+  },
+  "performance.hot_paths": {
+    "title": "A fő műveletekben nincs nyilvánvaló négyzetes ciklus vagy korlátlan lekérdezés",
+    "fix": "Korlátozd a lekérdezéseket, és kerüld az ismételt teljes bejárásokat."
+  },
+  "reliability.ci_configured": {
+    "title": "A folyamatos integráció be van állítva",
+    "fix": "Adj hozzá automatikus összeállítást és tesztelést a CI-folyamathoz.",
+    "ok": "Találtunk CI-konfigurációt. A futás eredményét ez nem igazolja.",
+    "failed": "Nem találtunk követett CI-konfigurációt."
+  },
+  "reliability.runtime_pinned": {
+    "title": "A futtatókörnyezet verziója rögzített",
+    "fix": "Rögzítsd a támogatott futtatókörnyezet verzióját.",
+    "ok": "A projekt rögzíti a futtatókörnyezet verzióját.",
+    "failed": "A függőségleíró mellett nem találtunk rögzített futtatókörnyezetet."
+  },
+  "reliability.error_handling": {
+    "title": "Az alkalmazás kezeli a bemeneti és kimeneti hibákat",
+    "fix": "Kezeld és jelezd a hibákat az érintett műveleteknél."
+  },
+  "privacy.personal_data_files": {
+    "title": "A követett adatfájlokban nincs személyes adatra utaló tömeges találat",
+    "fix": "Töröld a személyes adatokat, és használj mesterséges tesztadatokat.",
+    "ok": "Egyetlen vizsgált adatfájlban sem találtunk ötnél több különböző e-mail-címet.",
+    "failed": "Egy vagy több adatfájlban ötnél több különböző e-mail-cím szerepel."
+  },
+  "privacy.personal_data_in_logs": {
+    "title": "Személyes adatok nem kerülnek a naplókba",
+    "fix": "Távolítsd el vagy maszkolj minden személyes adatot naplózás előtt."
+  },
+  "privacy.telemetry_opt_in": {
+    "title": "A telemetria alapból ki van kapcsolva vagy hozzájáruláshoz kötött, és dokumentált",
+    "fix": "Tedd önkéntessé az adatküldést, és dokumentáld az átadott adatokat."
+  },
+  "support.recent_activity": {
+    "title": "A vizsgált commit egy évnél frissebb",
+    "fix": "Ellenőrizd, hogy a projekt még karbantartott-e.",
+    "ok": "A vizsgált commit egy évnél frissebb.",
+    "failed": "A vizsgált commit egy évnél régebbi."
+  },
+  "support.bus_factor": {
+    "title": "A vizsgált commitot megelőző évben több szerző dolgozott a projekten",
+    "fix": "Dokumentáld az átadást, és vonj be további karbantartót.",
+    "ok": "A vizsgált évben több szerző dolgozott a projekten.",
+    "failed": "A vizsgált évben csak egy szerzőt azonosítottunk."
+  },
+  "support.contributing_guide": {
+    "title": "Van közreműködési vagy támogatási útmutató",
+    "fix": "Írd le a közreműködés vagy a segítségkérés módját.",
+    "ok": "Találtunk közreműködési vagy támogatási útmutatót.",
+    "failed": "Nem találtunk közreműködési vagy támogatási útmutatót."
+  },
+  "support.changelog": {
+    "title": "A változások követhetők a kiadási jegyzetekben vagy a változásnaplóban",
+    "fix": "Vezess változásnaplót a kiadásokhoz.",
+    "ok": "Találtunk változásnaplót vagy kiadási jegyzeteket.",
+    "failed": "Nem találtunk változásnaplót vagy kiadási jegyzeteket."
+  },
+  "support.agent_instructions": {
+    "title": "A projekt útmutatót ad a kódoló ügynöknek",
+    "fix": "Adj meg ellenőrzött fejlesztési utasításokat a projekt gyökerében.",
+    "ok": "Találtunk olvasható ügynökutasításokat.",
+    "failed": "A támogatott helyeken nem találtunk tartalommal rendelkező, olvasható ügynökutasításokat."
+  },
+  "support.agent_commands": {
+    "title": "Az ügynökutasítások a projekt tényleges tesztelési, összeállítási és kódellenőrzési parancsait adják meg",
+    "fix": "Egyeztesd az útmutató parancsait a projekt konfigurációjával."
+  },
+  "hidden_costs.copyleft_dependencies": {
+    "title": "A telepített függőségek erős copyleft licencei összhangban vannak a projekt licencével",
+    "fix": "Ellenőrizd a licencek kompatibilitását és az érintett terjesztési feltételeket.",
+    "ok": "Az ellenőrzés nem jelzett eltérő erős copyleft feltételt.",
+    "failed": "A függőség erős copyleft licencét a projekt saját licence nem tükrözi."
+  },
+  "hidden_costs.paid_services": {
+    "title": "A szükséges fizetős külső szolgáltatások dokumentáltak",
+    "fix": "Tüntesd fel a fizetős szolgáltatásokat és a használat feltételeit."
+  },
+  "hidden_costs.hosting_requirements": {
+    "title": "A működéshez szükséges infrastruktúra dokumentált",
+    "fix": "Írd le a tárhely, az infrastruktúra és az üzemeltetés követelményeit."
+  },
+  "exit.license_present": {
+    "title": "A projekthez tartozik licenc",
+    "fix": "Válassz licencet, és rögzítsd a projektben.",
+    "ok": "Találtunk licencet.",
+    "failed": "Nem találtunk licencfájlt vagy licencmezőt a leíróban."
+  },
+  "exit.data_export": {
+    "title": "A felhasználó nyílt formátumban exportálhatja adatait",
+    "fix": "Biztosíts teljes adatexportot dokumentált, nyílt formátumban."
+  },
+  "exit.vendor_lock_in": {
+    "title": "A fő üzleti logika független az egyedi szolgáltatói platformoktól",
+    "fix": "Válaszd le a szolgáltatóspecifikus részeket a fő üzleti logikáról."
+  }
+}

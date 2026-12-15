@@ -52,7 +52,7 @@ each stage. If lost, restart in a fresh external directory. Never substitute unv
    - Search only after approval of the exact public-purpose query. Exclude private information.
      Cite opened sources with URL and retrieval date for alternatives and pricing. Skip if unavailable.
 4. Write W/agent.json as `{"checks": [...]}` for assessed agent, run and web checks only. Follow
-   the catalog's criteria. Include check_id, status (ok, failed, informational for competitor lists,
+   the catalog's criteria. Write all agent summaries, reasons and fixes in the requested language. Include check_id, status (ok, failed, informational for competitor lists,
    or not_assessed with reason), summary, confidence (high, medium or low), evidence and a specific
    fix for failures. Cite tracked files with `{"kind":"file","path":"src/main.py","line":2}`,
    command evidence as returned, or URLs with kind, url and retrieved (YYYY-MM-DD). Omit unknowns.

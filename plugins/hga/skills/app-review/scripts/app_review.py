@@ -533,7 +533,7 @@ TEXT = {
         "dimensions": {
             "architecture": "Architektúra", "security": "Biztonság", "functionality": "Funkcionalitás",
             "hidden_functions": "Bújtatott funkciók", "competitors": "Versenytársak", "performance": "Sebesség",
-            "reliability": "Megbízhatóság", "privacy": "Adatvédelem", "support": "Support és élőség",
+            "reliability": "Megbízhatóság", "privacy": "Adatvédelem", "support": "Támogatás és karbantartás",
             "hidden_costs": "Rejtett költségek", "exit": "Kilépés",
         },
         "coverage": "Felmért / alkalmazható",

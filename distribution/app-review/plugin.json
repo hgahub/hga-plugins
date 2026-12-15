@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "hga-app-review",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Review your own local Git checkout and compare findings across versions with evidence-linked HTML and JSON reports.",
   "author": {"name": "Heizer Gábor", "email": "hga.posta@gmail.com"},
   "homepage": "https://github.com/hgahub/hga-plugins",
@@ -18,7 +18,7 @@
         "category": "Developer Tools",
         "capabilities": ["Read", "Write"],
         "websiteURL": "https://github.com/hgahub/hga-plugins",
-        "privacyPolicyURL": "https://github.com/hgahub/hga-plugins/blob/22c99a4c60ebd8f64dafaf31112cb90d6a8c2908/docs/hga-app-review-privacy.md",
+        "privacyPolicyURL": "https://github.com/hgahub/hga-plugins/blob/1db931732562c1b72d2d8f116eaa50d911569f05/docs/hga-app-review-privacy.md",
         "defaultPrompt": [
           "Review my app locally and show me the evidence for each finding.",
           "Compare my latest app review with the previous report."

@@ -30,7 +30,10 @@ with a local Codex CLI. Close that session afterwards to discard the environment
 
 ```powershell
 $ErrorActionPreference = 'Stop'
-$zip = Get-Item .\HGA-App-Review-1.0.0.zip
+Get-Command git,codex,py -ErrorAction Stop | Select-Object Name,Source
+py -3 -I -c "import sys; print(sys.executable,sys.version); sys.exit(sys.version_info < (3,9))"
+if ($LASTEXITCODE) { throw 'Python 3.9+ required. Check the launcher and Store aliases.' }
+$zip = Get-Item .\HGA-App-Review-1.0.1.zip
 $hash = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash
 if ($hash -ne ((Get-Content "$($zip.FullName).sha256" -Raw) -split '\s+')[0]) { throw 'Checksum mismatch' }
 $test = Join-Path $env:TEMP ("hga-" + [guid]::NewGuid().ToString('N'))
@@ -53,7 +56,13 @@ verified inner ZIP into `market/plugins/hga-app-review/`, export a fresh CODEX_H
 same three Codex commands with the absolute market path. Expect one enabled test plugin. Verify
 `skills/list` resolves `hga-app-review:app-review` from the cache under that profile.
 
-For the user-facing check, use a separate Desktop test profile with the test marketplace installed.
+For the user-facing check use a dedicated Windows test user or VM and a separate Desktop profile.
+In that test environment register the same marketplace with the profile used by Desktop. Changing
+CODEX_HOME in a shell alone cannot redirect a running app. Confirm that the plugin card shows
+**HGA App Review 1.0.1**, one skill and the expected icon. Open a local thread with the plugin
+and confirm that its skill resolves under the test profile. Stop if the normal profile is active.
+Use a scratch directory outside the project. Verify write access before each stage. If Windows
+reports error 3 or 5, use a fresh writable directory and start the review over.
 Confirm the visible name, icon and skill in a new local thread. Use a disposable synthetic checkout
 with an initial Git commit. Record the OS, client build, package hash and observed results.
 
@@ -62,9 +71,22 @@ with an initial Git commit. Record the OS, client build, package hash and observ
    no external analyzer probes and no tracked changes. Open the HTML offline.
 2. Add and commit a simple CI workflow in the fixture. Repeat and ask for a comparison.
    Expect `reliability.ci_configured` in the fixed group. An unassessed check cannot prove a fix.
-3. For an optional analyzer test use harmless stand-ins. Select only Syft and check that other
+3. Include a tracked root test.js containing a Node assertion, invoked with `node test.js` from
+   package.json scripts.test. Expect test presence without a test pass. Include an accented path with
+   spaces and a unique **synthetic** credential pattern. Check intermediate tool responses locally
+   for the complete marker without printing it. Expect zero matches, even before the scan.
+4. Repeat in English and Hungarian on the same checkout. Check each link in the answer against
+   the paths and SHA-256 values from strict publication with `--json`. Run the installed
+   `app_review.py validate` on the linked JSON. Open the linked HTML and exercise all three filters
+   and expandable evidence. Never accept separately translated copies. Compare the same snapshot
+   across languages. Changed judgments and references are reassessments or evidence changes.
+   A source fix requires more than a dropped reference.
+5. Exit the dedicated test application completely and verify its process exits in Task Manager.
+   Closing the window alone may leave a running process. Reopen the same test profile and repeat
+   the Hungarian request without manual selection. Leave unrelated sessions and history alone.
+6. For an optional analyzer test use harmless stand-ins. Select only Syft and check that other
    binaries receive no calls, including version probes. Never send real dependency data during this test.
-4. Save sanitized results only. Close the test client and remove only the disposable profile,
+7. Save sanitized results only. Close the test client and remove only the disposable profile,
    marketplace, checkout and scratch files. The test does not require an upload.
 
 ## Directory readiness

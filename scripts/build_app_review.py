@@ -18,7 +18,7 @@ FILES = {
     "skills/app-review/SKILL.md": PACKAGE / "SKILL.md",
 }
 for relative in ("scripts/review.py", "scripts/app_review.py", "scripts/live_check.py",
-                 "assets/checks.json", "assets/report.schema.json", "assets/report.css", "assets/report.js"):
+                 "assets/checks.json", "assets/hu.json", "assets/report.schema.json", "assets/report.css", "assets/report.js"):
     FILES[(SKILL / relative).as_posix()] = SHARED / relative
 
 

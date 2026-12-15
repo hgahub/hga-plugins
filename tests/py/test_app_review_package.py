@@ -35,7 +35,7 @@ def test_reproducible_desktop_package(tmp_path):
         assert z.namelist() == sorted([
             "plugin.json", "LICENSE", "PRIVACY.md", "assets/logo.png", "assets/icon.svg", skill + "SKILL.md",
             *(skill + "scripts/" + name for name in ("app_review.py", "live_check.py", "review.py")),
-            *(skill + "assets/" + name for name in ("checks.json", "report.css", "report.js", "report.schema.json")),
+            *(skill + "assets/" + name for name in ("checks.json", "hu.json", "report.css", "report.js", "report.schema.json")),
         ])
         manifest = json.loads(z.read("plugin.json"))
         assert archive.name == f"HGA-App-Review-{manifest['version']}.zip"

@@ -1343,6 +1343,8 @@ def inspect_source(repo: Path, scan_data: dict, rel: Optional[str], start: int, 
         raise UsageError("unavailable, binary, oversized or private key file")
     # Mask before truncating. Withhold entire matching lines, including quoted assignments.
     lines = text.splitlines()
+    if len(mask(text).splitlines()) != len(lines):
+        raise UsageError("cannot safely inspect a multiline credential")
     result = []
     for line in lines[offset:offset + count]:
         sensitive = any(rx.search(line) for _, rx in engine.SECRET_PATTERNS)
@@ -1366,6 +1368,89 @@ DEFAULT_REASON = {
 }
 AGENT_KEYS = {"applicable", "check_id", "status", "summary", "evidence", "confidence", "reason", "fix", "fix_prompt", "tool",
               "tool_version"}
+
+
+HU_REASONS = {
+    DEFAULT_REASON["run"]: "A projekt parancsai nem futottak le. Nem volt jóváhagyás vagy megfelelő parancs.",
+    DEFAULT_REASON["web"]: "Nem történt webes keresés. Hiányzott a jóváhagyás vagy a keresőeszköz.",
+    DEFAULT_REASON["agent"]: "Az ügynök ezt a kérdést nem értékelte.",
+    DEFAULT_REASON["script"]: "A vizsgálat nem döntötte el ezt a kérdést.",
+    "No source file is tracked.": "Nincs követett forrásfájl.",
+    "No source file is tracked, so there is nothing to declare.": "Nincs követett forrásfájl.",
+    "No dependency manifest is tracked.": "Nem találtunk követett függőségleírót.",
+    "Skipped by --no-tools. Installed analyzers were not checked.": "A --no-tools kapcsoló letiltotta az elemzőket.",
+    "No analyzer selected. Installed analyzers were not checked.": "Nincs kiválasztott elemző. A telepítést sem ellenőriztük.",
+    "The checkout is a shallow clone: the history is incomplete.": "A klón előzményei hiányosak.",
+    "No dependency manifest: there is nothing to inventory.": "Nincs függőségleíró a leltárhoz.",
+    "OSV-Scanner found no lockfile or manifest it can read.": "Az OSV-Scanner nem talált olvasható zárolási fájlt vagy leírót.",
+    "A quoted test example may contain a real password. Confirm before treating it as synthetic.":
+        "Az idézett tesztadat valódi jelszó is lehet. Ellenőrizd az eredetét.",
+    "No tracked manifest that declares dependencies in an ecosystem with a lockfile: there is nothing to lock.":
+        "A támogatott leírókban nincs zárolható függőség.",
+    "Installed licence metadata includes untracked files. The tracked checkout fingerprint cannot establish their contents.":
+        "A licencadatok egy része nem követett fájlban van, ezért az ujjlenyomat nem igazolja a tartalmukat.",
+    "No dependency is installed inside the checkout (node_modules, .venv): the licences are read from the installed packages' manifests, without a separate tool.":
+        "A projektben nem találtunk telepített csomagot, amelynek a licencét ellenőrizhetnénk.",
+}
+
+
+def localize_hu(out: dict, c: dict, messages: dict) -> None:
+    """Localize catalog content only. Evidence and user-supplied assessments stay untouched."""
+    cid = c["check_id"]
+    item = messages[cid]
+    out["title"] = item["title"]
+    if out.get("fix") == c.get("fix") and item["fix"]:
+        out["fix"] = item["fix"]
+    reason = out.get("reason", "")
+    if reason in HU_REASONS:
+        out["reason"] = HU_REASONS[reason]
+    if c["decided_by"] not in ("script", "tool"):
+        return
+    if reason.startswith("Could not determine dependencies in: "):
+        out["reason"] = "Nem állapíthatók meg a függőségek ezekből a fájlokból: " + reason.split(": ", 1)[1]
+    elif reason.startswith(("cli: ", "library: ", "mobile: ", "web-service: ")):
+        profile = reason.split(":")[0]
+        explanation = {
+            "support.agent_instructions": "Az ügynök beállítása nem része az alkalmazásprofilnak.",
+            "architecture.dependency_manifest": "Ellenőrizd, hogy elég-e a szabványos könyvtár.",
+            "reliability.runtime_pinned": "Ellenőrizd a támogatott platform- és környezetverziókat.",
+            "performance.benchmarks_exist": "Tisztázd a mérési célokat és a platform mérőeszközeit.",
+        }
+        out["reason"] = f"{profile}: {explanation[cid]}"
+    elif " is not installed, so " in reason:
+        names, _, hint = reason.partition(" is not installed, so ")
+        links = hint.partition("assess it (")[2].removesuffix("). The review installs nothing.")
+        out["reason"] = "Hiányzó elemző: " + names.replace(" or ", " vagy ") + ". Telepítési útmutató: " + links
+    elif out.get("tool") and " failed (" in reason:
+        out["reason"] = reason.replace(" failed (", " hibát jelzett (", 1).replace("exit ", "kilépési kód ")
+    summary = out.get("summary")
+    if summary:
+        status = out["status"]
+        if status == "not_assessed" and cid == "security.credential_patterns":
+            out["summary"] = "Az idézett tesztadatok kézi ellenőrzést igényelnek."
+            return
+        text = item["ok" if status == "ok" else "failed"]
+        # Keep aggregate counts even when a check exceeds the evidence limit.
+        numbers = re.match(r"^(?:(?:Syft lists|OSV-Scanner reports|gitleaks reports|betterleaks reports) )?(\d+) ", summary)
+        if numbers:
+            labels = {
+                "security.credential_patterns": "Érintett sorok" if status == "failed" else "Vizsgált szövegfájlok",
+                "security.instructions_to_agents": "Érintett sorok" if status == "failed" else "Vizsgált szövegfájlok",
+                "security.dependency_vulnerabilities": "Sérülékenységek",
+                "architecture.components_inventory": "Összetevők",
+                "architecture.dependency_manifest": "Forrásfájlok" if status != "ok" else "Leírók",
+                "hidden_functions.tracking_sdk": "Csomagok" if status == "failed" else "Vizsgált leírók",
+                "support.bus_factor": "Szerzők",
+                "hidden_costs.copyleft_dependencies": "Függőségek",
+            }
+            text += f" {labels.get(cid, 'Találatok')}: {numbers.group(1)}."
+        if "web-service:" in summary:
+            text += " web-service: Mérd meg a válaszidőt és az áteresztőképességet terhelés alatt."
+        if "own analyzer configuration" in summary:
+            text += " Az elemző a projekt saját beállításait kihagyta."
+        if "possible test example" in summary:
+            text += " A tesztpéldákat és a generált UUID-ket külön kezeltük."
+        out["summary"] = text
 
 
 def assemble(scan_data: dict, agent: list, language: Optional[str] = None) -> tuple[dict, list[str], list[str]]:
@@ -1396,6 +1481,8 @@ def assemble(scan_data: dict, agent: list, language: Optional[str] = None) -> tu
         if r.get("status") not in allowed:
             errors.append(f"{where}: status must be one of {', '.join(allowed)}")
         given[cid] = r
+    lang = language or scan_data["header"]["language"]
+    hu = engine.load_json(str(CATALOG_PATH.with_name("hu.json"))) if lang.split("-")[0] == "hu" else None
     checks, filled = [], []
     for c in cat["checks"]:
         cid = c["check_id"]
@@ -1415,6 +1502,8 @@ def assemble(scan_data: dict, agent: list, language: Optional[str] = None) -> tu
             out["fix"] = c["fix"]
         if out["status"] == "not_assessed" and "applicable" not in out and not out.get("reason"):
             out["reason"] = DEFAULT_REASON[c["decided_by"]]
+        if hu:
+            localize_hu(out, c, hu)
         checks.append(out)
     header = dict(scan_data["header"])
     if language:
@@ -1501,7 +1590,11 @@ def repeat(reports: list[dict]) -> dict:
         statuses = [engine.display_status(c) if c else None for c in recs]
         changed = len(set(statuses)) > 1 or len({frozenset(engine.fingerprints(c)) for c in recs}) > 1
         if by in ("script", "tool"):
-            if changed or len({c and c.get("summary") for c in recs}) > 1:
+            # Translated summaries are not comparable across languages.
+            summaries = {}
+            for report, row in zip(reports, recs):
+                summaries.setdefault(report.get("language"), set()).add(row and row.get("summary"))
+            if changed or any(len(values) > 1 for values in summaries.values()):
                 deterministic.append({"check_id": cid, "statuses": statuses})
         elif changed:
             judged.append({"check_id": cid, "decided_by": by, "statuses": statuses})
@@ -1639,7 +1732,7 @@ def strict_errors(repo: Path, report: dict, scan_data: dict, receipts: list) -> 
     if len(scanned) != len(fixed) or any(not isinstance(row.get("check_id"), str) for row in scanned) or {
             row["check_id"] for row in scanned} != fixed:
         return ["scan does not cover the current script and tool checks"]
-    baseline, errors, _ = assemble(scan_data, [])
+    baseline, errors, _ = assemble(scan_data, [], report["language"])
     if errors:
         return ["invalid scan records"]
     source = {r["check_id"]: r for r in baseline["checks"]}
@@ -1647,7 +1740,7 @@ def strict_errors(repo: Path, report: dict, scan_data: dict, receipts: list) -> 
     for rec in report["checks"]:
         cid = rec["check_id"]
         check = catalog[cid]
-        if any(rec[k] != check[k] for k in ("dimension", "severity", "title", "evidence_type")):
+        if any(rec[k] != source[cid][k] for k in ("dimension", "severity", "title", "evidence_type")):
             errors.append(f"{cid}: catalog metadata mismatch")
         if cid in fixed and rec != source[cid]:
             errors.append(f"{cid}: differs from scan")

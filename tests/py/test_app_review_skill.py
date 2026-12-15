@@ -216,7 +216,7 @@ def test_assemble_takes_titles_from_the_catalog_and_fills_the_rest(tmp_path, git
     report, errs, filled = rv.assemble(data, agent, "hu")
     assert errs == []
     recs = by_id(report)
-    assert recs["architecture.layers_separated"]["title"] == "User interface, domain logic and storage live in separate modules"
+    assert recs["architecture.layers_separated"]["title"] == "A felület, az üzleti logika és az adattárolás külön modulokban található"
     assert recs["architecture.layers_separated"]["fix"]  # the catalog's fix template
     assert "functionality.tests_pass" in filled and recs["functionality.tests_pass"]["status"] == "not_assessed"
     assert report["language"] == "hu" and len(report["checks"]) == len(rv.load_catalog()["checks"])
@@ -1187,3 +1187,25 @@ def test_direct_node_test_target(tmp_path, gitenv, command, expected):
     report, errors, _ = rv.assemble(data, [])
     assert not errors and not rv.strict_errors(repo, report, data, [])
     assert by_id(report)["functionality.tests_pass"]["status"] == "not_assessed"
+
+
+def test_locale_does_not_change_findings_or_evidence(tmp_path, gitenv):
+    repo = trial_repo(tmp_path)
+    scan = rv.scan(repo, "en", False, strict=True)
+    en, hu = [rv.assemble(scan, [], lang)[0] for lang in ("en", "hu")]
+    messages = json.loads(rv.CATALOG_PATH.with_name("hu.json").read_bytes())
+    assert set(messages) == set(by_id(en)) == set(by_id(hu))
+    for cid, row in by_id(hu).items():
+        original = by_id(en)[cid]
+        assert row["title"] == messages[cid]["title"] != original["title"]
+        for key in ("evidence", "status", "confidence", "severity", "applicable"):
+            assert row.get(key) == original.get(key)
+        for key in ("summary", "reason", "fix"):
+            if key in original:
+                assert row[key] != original[key]
+    assert not rv.strict_errors(repo, hu, scan, [])
+    assert not rv.repeat([en, hu])["deterministic_differences"]
+    delta = ar.compare(en, hu)
+    assert not any(delta[k] for k in ("new", "fixed", "reassessed", "evidence_changed"))
+    by_id(hu)["security.credential_patterns"]["title"] = "changed"
+    assert rv.strict_errors(repo, hu, scan, [])
