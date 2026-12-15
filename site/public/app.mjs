@@ -165,8 +165,8 @@ zip.onchange = async () => {
     const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
     const hash = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
     message = hash === $("zip-sha").textContent
-      ? "Matches the reviewed Desktop 1.0.2 ZIP."
-      : "Checksum mismatch. Do not install this file as Desktop 1.0.2.";
+      ? "Matches the reviewed Desktop 1.0.3 ZIP."
+      : "Checksum mismatch. Do not install this file as Desktop 1.0.3.";
   } catch {
     message = "Could not verify the file. Check its SHA-256 manually before installing.";
   }

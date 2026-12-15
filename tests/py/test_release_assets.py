@@ -9,7 +9,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="Linux release job uses sha256sum")
-ASSET = "HGA-App-Review-1.0.2.zip"
+ASSET = "HGA-App-Review-1.0.3.zip"
 
 
 def release(tmp_path, mode):

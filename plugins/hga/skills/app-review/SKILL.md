@@ -125,6 +125,8 @@ for this skill: it needs no configuration and no knowledge base.
    evidence item, as printed. `run` takes only a listed command; one the user names themself (a test command
    the listing missed) goes with `--other --kind test` (or `build` or `bench`), after the same approval. Whatever its source, a command that would
    start the app is refused.
+   - On timeout, check the cleanup status. If cleanup is unconfirmed, warn the user that children
+     may still be running. Stop before retrying or running another command until the user verifies cleanup.
    - test → `functionality.tests_pass` (summary: the counts from the output) and `performance.tests_duration`;
      build → `functionality.build_succeeds`; benchmark → `performance.benchmarks_run`.
    - A command that cannot start or stops before testing anything — exit 127, "command not found", a missing

@@ -47,6 +47,8 @@ each stage. If lost, restart in a fresh external directory. Never substitute unv
    - `REV commands <repo> --json` lists candidates. Show each exact command and warn that project
      code may write files, use credentials or contact services. Only for approved tests, builds or
      benchmarks run `REV run <repo> --timeout 900 --receipt W/run-N.json -- <exact command>`.
+     If cleanup is unconfirmed after a timeout, warn that children may still be running and wait
+     for the user to verify cleanup before continuing with commands.
      Use a unique N. Keep the emitted evidence item unchanged. Check actual test counts and failures.
      Missing dependencies and unverifiable counts stay unassessed. Never retry without permission.
    - Search only after approval of the exact public-purpose query. Exclude private information.
