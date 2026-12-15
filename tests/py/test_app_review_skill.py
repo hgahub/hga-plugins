@@ -1147,3 +1147,43 @@ def test_inspect_only_masked_tracked_strict_source(tmp_path, gitenv):
     inspect("--count", 101, expected=2)
     (repo / name).write_text("changed", encoding="utf-8")
     inspect("--path", name, expected=2)
+
+
+def test_strict_reassessment_is_not_a_source_fix(tmp_path, gitenv):
+    repo = make_repo(tmp_path / "r", {"README.md": "one\ntwo\nthree\n"})
+    data = rv.scan(repo, "en", False, strict=True)
+
+    def report(line, status):
+        rows = [dict(check_id=cid, status=st, summary="example", confidence="medium",
+                     evidence=[dict(kind="file", path="README.md", line=n)], fix="example")
+                for cid, st, n in [("support.agent_commands", "failed", line),
+                                   ("reliability.error_handling", status, 1)]]
+        result, errors, _ = rv.assemble(data, rows)
+        assert not errors
+        return result
+
+    before, after = report(3, "ok"), report(2, "failed")
+    for a, b in ((before, after), (after, before)):
+        delta = ar.compare(a, b)
+        assert delta["same_checkout"] and not delta["new"] and not delta["fixed"]
+        assert [x["check_id"] for x in delta["reassessed"]] == ["reliability.error_handling"]
+        assert sorted(x["change"] for x in delta["evidence_changed"]) == ["added", "removed"]
+        assert "Újraértékelés azonos forráson" in ar.render(dict(b, language="hu"), a)
+    changed = ar.compare(before, dict(after, checkout_sha256="a" * 64))
+    assert changed["fixed"] and changed["new"] and not changed["same_checkout"]
+
+
+@pytest.mark.parametrize("command,expected", [
+    ("node test.js", "ok"), ('node --test "./próba 1.js"', "ok"),
+    ("node absent.js", "failed"), ("node test.js && node app.js", "failed"),
+    ("node ../test.js", "failed"), ("node ignored.js", "failed"),
+])
+def test_direct_node_test_target(tmp_path, gitenv, command, expected):
+    repo = make_repo(tmp_path / "r", {"package.json": json.dumps({"scripts": {"test": command}}),
+                                     "test.js": "require('node:assert').ok(true)", "próba 1.js": "test()"})
+    (repo / "ignored.js").write_text("test()", encoding="utf-8")
+    data = rv.scan(repo, "en", False, strict=True)
+    assert by_id(data)["functionality.tests_exist"]["status"] == expected
+    report, errors, _ = rv.assemble(data, [])
+    assert not errors and not rv.strict_errors(repo, report, data, [])
+    assert by_id(report)["functionality.tests_pass"]["status"] == "not_assessed"

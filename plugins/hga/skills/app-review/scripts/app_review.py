@@ -347,7 +347,7 @@ def levels(report: dict) -> dict[str, str]:
 
 # The scanner caps supporting evidence. At the cap, absence alone cannot establish a fix.
 MAX_EVIDENCE = 20
-FINDING_GROUPS = ("new", "fixed", "recurring", "no_longer_assessed")
+FINDING_GROUPS = ("new", "fixed", "recurring", "no_longer_assessed", "reassessed", "evidence_changed")
 COMPARISON_GROUPS = FINDING_GROUPS + ("other_changes", "only_in_current", "only_in_previous")
 
 
@@ -422,6 +422,9 @@ def compare(previous: dict, current: dict) -> dict:
         "only_in_previous": [], "only_in_current": [],
     }
     same_profile = result["profiles"][0] == result["profiles"][1]
+    same_checkout = bool(previous.get("checkout_sha256")) and (
+        previous["checkout_sha256"] == current.get("checkout_sha256") and previous["commit"] == current["commit"])
+    result["same_checkout"] = same_checkout
     for cid in sorted(set(old) | set(new)):
         a, b = old.get(cid), new.get(cid)
         if a is None:
@@ -434,7 +437,9 @@ def compare(previous: dict, current: dict) -> dict:
             entry = dict(_brief(b), before=display_status(a), after=display_status(b))
             del entry["status"]
             finding_transition = b["status"] == "failed" or (a["status"] == "failed" and b["status"] == "ok")
-            if entry["before"] != entry["after"] and not (same_profile and finding_transition):
+            if same_checkout and same_profile and finding_transition and entry["before"] != entry["after"]:
+                result["reassessed"].append(entry)
+            elif entry["before"] != entry["after"] and not (same_profile and finding_transition):
                 result["other_changes"].append(entry)
 
         prior, now = fingerprints(a), fingerprints(b)
@@ -444,6 +449,12 @@ def compare(previous: dict, current: dict) -> dict:
         # The scanner lists hits first. Context filling the remaining slots cannot hide a hit.
         capped = bool(now) and len(finding_evidence(b)) >= MAX_EVIDENCE
         for fp in sorted(prior.keys() | now.keys()):
+            if same_checkout and same_profile and assessed and (fp in prior) != (fp in now):
+                if a and b and entry["before"] == entry["after"]:
+                    direction = "removed" if fp in prior else "added"
+                    result["evidence_changed"].append(dict(entry, fingerprint=fp, change=direction,
+                                                           location=prior.get(fp) or now[fp]))
+                continue
             if fp in prior:
                 if not assessed:
                     group = "no_longer_assessed"
@@ -478,6 +489,8 @@ TEXT = {
         "tool": "Tool", "confidence": "Confidence", "severity": "Severity", "line": "line", "exit_code": "exit code",
         "retrieved": "retrieved", "no_evidence": "No evidence recorded.",
         "comparison": "Changes since the previous report", "since": "Previous report: {commit} · {date}",
+        "reassessed": "Reassessed on identical source", "evidence_changed": "Evidence changes on identical source",
+        "removed": "Removed reference", "added": "Added reference",
         "new": "New findings", "fixed": "Fixed", "recurring": "Recurring",
         "no_longer_assessed": "No longer assessed", "other_changes": "Other status changes",
         "only_in_previous": "Only in the previous report", "only_in_current": "New checks", "level_change": "was {before}",
@@ -509,6 +522,8 @@ TEXT = {
         "copy_failed": "Jelöld ki és másold", "tool": "Eszköz", "confidence": "Megbízhatóság", "severity": "Súlyosság",
         "line": "sor", "exit_code": "kilépési kód", "retrieved": "lekérve", "no_evidence": "Nincs rögzített bizonyíték.",
         "comparison": "Változások az előző riport óta", "since": "Előző riport: {commit} · {date}",
+        "reassessed": "Újraértékelés azonos forráson", "evidence_changed": "Megváltozott bizonyíték azonos forráson",
+        "removed": "Elhagyott hivatkozás", "added": "Új hivatkozás",
         "new": "Új megállapítások", "fixed": "Javítva", "recurring": "Visszatérő",
         "no_longer_assessed": "Már nem vizsgált",
         "other_changes": "Egyéb állapotváltozás", "only_in_previous": "Csak az előző riportban",
@@ -626,6 +641,8 @@ def render_comparison(cmp: dict, t: dict) -> str:
             for it in items:
                 change = (f' · {esc(t["statuses"][it["before"]])} → {esc(t["statuses"][it["after"]])}'
                           if "before" in it else f' · {esc(t["statuses"][it["status"]])}')
+                if "change" in it:
+                    change = " · " + esc(t[it["change"]])
                 ref = (f' <code>{esc(it["location"])} · {it["fingerprint"][:12]}</code>'
                        if "fingerprint" in it else "")
                 rows.append(f'<li><code>{esc(it["check_id"])}</code> {esc(it["title"])}{ref} '
@@ -726,6 +743,7 @@ def _print_compare_text(cmp: dict) -> None:
         print(f"{key}: {len(cmp[key])}")
         for it in cmp[key]:
             change = f"{it['before']} -> {it['after']}" if "before" in it else it["status"]
+            change = it.get("change", change)
             ref = f" {it['location']} · {it['fingerprint'][:12]}" if "fingerprint" in it else ""
             print(f"  {it['check_id']}{ref} ({it['dimension']}, {change})")
     for dim, ch in cmp["levels"].items():

@@ -74,7 +74,7 @@ each stage. If lost, restart in a fresh external directory. Never substitute unv
 ## Compare
 
 For comparison alone run `ENGINE compare <previous.json> <current.json> --json` on the same repository.
-Separate new, fixed, recurring and no-longer-assessed findings. A skipped check or changed profile
+Separate new, fixed, recurring and no-longer-assessed findings. On identical checkouts report reassessments and changed evidence separately, never as code changes. A skipped check or changed profile
 cannot prove a fix. No rescan or additional permissions are needed for offline comparison.
 
 ## Optional isolated health observation

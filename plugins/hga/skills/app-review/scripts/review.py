@@ -556,14 +556,42 @@ def check_agent_instruction_files(ctx: dict, c: dict) -> dict:
 TEST_FILE = re.compile(r"(?:test_.+\.py|.+_test\.(?:py|go|rb|exs?)|.+\.(?:test|spec)\.[cm]?[jt]sx?|.+Tests?\.(?:java|kt|cs|swift)|.+_spec\.rb)$")
 
 
+def node_test_target(ctx: dict) -> Optional[str]:
+    """Recognize a direct Node entry point only. Never evaluate package scripts."""
+    if "package.json" not in ctx["tracked_set"]:
+        return None
+    try:
+        scripts = json.loads(read_text(ctx["repo"], "package.json") or "{}").get("scripts")
+    except (ValueError, AttributeError, RecursionError):
+        return None
+    command = scripts.get("test") if isinstance(scripts, dict) else None
+    if not isinstance(command, str):
+        return None
+    match = re.fullmatch(r"""node\s+(?:--test\s+)?(["']?)(?:\./)?([\w./ -]+\.[cm]?js)\1""", command.strip())
+    if not match:
+        return None
+    quote, target = match.groups()
+    if (not quote and " " in target) or target.startswith("-") or vendored(target):
+        return None
+    text = read_text(ctx["repo"], target) if target in ctx["tracked_set"] else None
+    if text and re.search(r"\b(?:node:(?:assert|test)|(?:describe|test|it|assert)\s*[(.])", text):
+        return target
+    return None
+
+
 def check_tests_exist(ctx: dict, c: dict) -> dict:
     found = [f for f in ctx["files"] if not vendored(f) and (
         TEST_FILE.fullmatch(base(f)) or any(p in ("test", "tests", "__tests__", "spec") for p in f.split("/")[:-1]))]
+    if not found:
+        target = node_test_target(ctx)
+        if target:
+            return record(c, "ok", f"The test script references {target}. Execution was not verified.",
+                          [ev_file("package.json"), ev_file(target)], confidence="medium")
     if found:
         return record(c, "ok", f"{len(found)} test file(s), e.g. {', '.join(found[:3])}", [ev_file(f) for f in found[:3]])
     if not ctx["sources"]:
         return record(c, "not_assessed", reason="No source file is tracked.")
-    return record(c, "failed", "No test file is tracked.",
+    return record(c, "failed", "No tracked test file matched the supported patterns.",
                   [ev_listing(f"{len(ctx['sources'])} source files; no test file")])
 
 
