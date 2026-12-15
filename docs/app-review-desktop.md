@@ -13,7 +13,7 @@ The OpenAI Plugin Directory declined the skills-only upload on December 15, 2026
 Starting with the v1.6.0 release workflow, look for `HGA-App-Review-1.0.3.zip` and its matching
 `.zip.sha256` file under [GitHub Releases](https://github.com/hgahub/hga-plugins/releases).
 For this version the reviewed ZIP digest is
-`bfa7f9c1d7bc6172bd6c04b0cdd2588a513a659f3272e242982d84cb3e913d99`.
+`b28f5d4c80d65cd35c4933cf30bc34788223fa35201ec41b7186cccb67eef3f7`.
 Use the release asset directly. The GitHub-generated source archive contains the full repository.
 If the release is pending, build from the reviewed checkout or use the Actions artifact below.
 

@@ -86,6 +86,9 @@ def test_installed_strict_workflow(desktop, tmp_path, monkeypatch):
     (repo / "README.md").write_text("# Example\n", encoding="utf-8")
     run("git", "-C", repo, "add", "README.md")
     run("git", "-C", repo, "-c", "user.name=Test", "-c", "user.email=t@example.org", "commit", "-qm", "example")
+    result = json.loads(desktop("run", repo, "--timeout", "15", "--other", "--",
+                                sys.executable, "-c", "print(7 * 6)"))
+    assert result["exit_code"] == 0 and result["output"] == "42"
     scan, report = tmp_path / "scan.json", tmp_path / "report.json"
     desktop("scan", repo, "--strict", "--language", "hu", "-o", scan)
     assert all(t["installed"] is None for t in json.loads(scan.read_bytes())["tools"].values())

@@ -30,7 +30,7 @@ def launch(monkeypatch):
     PermissionError(), FileNotFoundError(), subprocess.CalledProcessError(1, "taskkill"),
     subprocess.TimeoutExpired("taskkill", 3), None,
 ])
-def test_unverified_fallback_warns_and_masks_output(launch, tmp_path, failure):
+def test_unverified_fallback_warns_and_masks_output(launch, tmp_path, failure, capsys):
     token = "ghp_" + "Zq7Lm2Xc9Vb4Nn8Kp3Rt6Wy1Ua5Se0Df7Gh2J"
     win._taskkill.side_effect = failure
     launch.communicate.side_effect = [subprocess.TimeoutExpired("test", 1), (token.encode(), None)]
@@ -38,6 +38,7 @@ def test_unverified_fallback_warns_and_masks_output(launch, tmp_path, failure):
     assert ev["exit_code"] == 124 and "timed out" in ev["output"]
     assert "may still be running" in ev["output"] and "stopped" not in ev["output"]
     assert token not in ev["output"]
+    assert capsys.readouterr().err.strip() == review._CLEANUP_WARNING
     win._taskkill.assert_called_once_with(launch.pid)
     launch.kill.assert_called_once()
     assert launch.communicate.call_args_list == [call(input=b"1", timeout=1), call(timeout=3)]

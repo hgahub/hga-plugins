@@ -1302,6 +1302,9 @@ def _collect(p: subprocess.Popen, timeout: int) -> tuple[bytes, int, str]:
             raw, _ = p.communicate(timeout=3)
         except (subprocess.TimeoutExpired, OSError):
             raw, stopped = b"", False
+        if not stopped:
+            # A changed checkout or unwritable receipt can suppress the JSON evidence.
+            print(_CLEANUP_WARNING, file=sys.stderr)
         detail = "Process group stopped." if stopped else _CLEANUP_WARNING
         return raw, 124, f"\n(timed out after {timeout} s. {detail})"
     except BaseException:
