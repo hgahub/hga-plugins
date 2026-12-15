@@ -81,7 +81,7 @@ while an intent is running.
 
 > The panes are experimental: they are built on Claude Code's mod API (early access, it may change from release to
 > release), and [versioning](#versioning-and-stability) does not cover them. Checked
-> with Claude Code 2.1.325 and 2.1.309 (desktop app) and 2.1.314 (CLI), see [Compatibility](#compatibility). The [portable issue checklist](skills/issue/SKILL.md#portable-runs)
+> with Claude Code 2.1.325 and 2.1.309 (desktop app) and 2.1.327 (CLI validation and pane tests), see [Compatibility](#compatibility). The [portable issue checklist](skills/issue/SKILL.md#portable-runs)
 > works without a pane.
 
 ## Install
@@ -137,9 +137,9 @@ plugin marketplace upgrade hga-plugins`, then `codex plugin add hga@hga-plugins`
 for each command the skills run unless its sandbox or approval settings allow it; decisions come as its question
 tool in Plan mode, otherwise as numbered options in text, and the skill waits for the answer.
 
-On this branch, use `$hga:issue <issue URL>` for the [portable workflow](skills/issue/SKILL.md#portable-runs)
+In HGA 1.6.0 and later, use `$hga:issue <issue URL>` for the [portable workflow](skills/issue/SKILL.md#portable-runs)
 through a draft PR. It stores private checklist and evidence snapshots in `~/.hga/state/issues.sqlite3`.
-Use a version containing this change. The stable 1.5.0 package predates it.
+Check the installed version first. The 1.5.0 package predates the portable workflow.
 
 To [verify a PR and hand it over](skills/issue/SKILL.md#verify-a-pr-and-hand-it-over), run
 `python3 plugins/hga/skills/issue/scripts/hga_issue.py verify OWNER/REPO N --pr PR --run ID --rev R`.
@@ -164,10 +164,10 @@ instead. **not available**: the feature does not run there. **not tested**: nobo
 |---|---|---|---|---|
 | Install from the marketplace, skills listed | works | works | works | works |
 | [`/hga:init`](skills/init/SKILL.md) | works | works | not tested | works |
-| [`/hga:intent`](skills/intent/SKILL.md) | works | works | not tested | works through issue creation, portable handoff on this branch |
+| [`/hga:intent`](skills/intent/SKILL.md) | works | works | not tested | works through issue creation, portable handoff in 1.6.0+ |
 | [`/hga:new-issue`](skills/new-issue/SKILL.md) | works | works | not tested | works |
 | [`/hga:triage`](skills/triage/SKILL.md) branches A–C | works | works | not tested | works — branches A and B measured, C not tested |
-| [`/hga:issue`](skills/issue/SKILL.md) | works | works | not tested | portable implementation through draft PR, separate PR verification and handover on this branch |
+| [`/hga:issue`](skills/issue/SKILL.md) | works | works | not tested | portable implementation through draft PR, separate PR verification and handover in 1.6.0+ |
 | [`/hga:knowledge`](skills/knowledge/SKILL.md) | works | works | not tested | works |
 | [`/hga:app-review`](skills/app-review/SKILL.md) | not tested — `claude -p` did not start (expired login) | works | not tested | works — analyzers not installed, so their checks are not assessed |
 | [Panes and progress band](#the-panes) (`/hga:issue` needs their hooks module) | not tested — the `mcp__hga__*` tools load, the display was not checked | works | not tested — the `mcp__hga__*` tools load, the display was not checked | not available — the skills go on without them |
@@ -176,6 +176,11 @@ instead. **not available**: the feature does not run there. **not tested**: nobo
 | Live test, Claude in Chrome | not tested — `claude -p` loads no Chrome tools (`claude --chrome` enables them) | works | not tested | not available — part of `/hga:issue` |
 | [`/hga:dashboard`](skills/dashboard/SKILL.md) | works | works | not tested | not available — answers with the Claude Code command |
 | Slack claims and reports (with a Slack MCP connector) | works | works | not tested | not available — part of `/hga:issue` |
+
+On macOS, 2026-12-15, the HGA 1.6.0 release candidate passed Claude Code 2.1.327 CLI validation
+and pane tests. In a clean profile, codex-cli 0.177.3 installed the local marketplace and discovered
+all eight skills in the installed cache on two app-server starts. Discovery checks registration only.
+Earlier interactive results follow.
 
 Checked on Windows 11, Claude Code 2.1.314 (CLI) and 2.1.309 (desktop app), 2026-10-30; the CLI there (2.1.336,
 2026-12-09) ran the plugin's validation and pane tests again. On Windows the skills

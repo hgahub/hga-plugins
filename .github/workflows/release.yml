@@ -15,6 +15,8 @@ jobs:
   verify:
     name: Verify release tag
     runs-on: ubuntu-latest
+    outputs:
+      desktop_sum: ${{ steps.desktop.outputs.checksum }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -29,6 +31,11 @@ jobs:
         run: |
           git merge-base --is-ancestor HEAD origin/main
           python scripts/version.py --tag "$RELEASE_TAG"
+      - name: Compute expected Desktop checksum from the tag
+        id: desktop
+        run: |
+          python scripts/build_app_review.py --output "$RUNNER_TEMP/expected"
+          echo "checksum=$(cat "$RUNNER_TEMP"/expected/*.zip.sha256)" >> "$GITHUB_OUTPUT"
 
   ci:
     needs: verify
@@ -36,9 +43,10 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: ci
+    needs: [verify, ci]
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: write
     steps:
       - uses: actions/checkout@v4
@@ -46,18 +54,36 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Create release with generated notes
+      - name: Publish verified Desktop assets
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
+          DESKTOP_SUM: ${{ needs.verify.outputs.desktop_sum }}
         run: |
+          set -euo pipefail
           # Fail if the tag was removed or moved while CI was running.
           test "$(git rev-parse "$RELEASE_TAG^{commit}")" = "$GITHUB_SHA"
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            echo "Release $RELEASE_TAG already exists; leaving it unchanged."
+          pattern='^[0-9a-f]{64}  (HGA-App-Review-[0-9]+\.[0-9]+\.[0-9]+\.zip)$'
+          [[ "$DESKTOP_SUM" =~ $pattern ]]
+          asset="${BASH_REMATCH[1]}"
+          check_assets() (
+            cd "$1"
+            printf '%s\n' "$DESKTOP_SUM" | cmp - "$asset.sha256"
+            sha256sum -c "$asset.sha256"
+          )
+          ci_dir=$(mktemp -d "$RUNNER_TEMP/ci.XXXXXXXX")
+          gh run download "$GITHUB_RUN_ID" --name HGA-App-Review-Desktop --dir "$ci_dir"
+          check_assets "$ci_dir"
+          if published=$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease --jq '(.isDraft or .isPrerelease) | not'); then
+            test "$published" = true
           else
-            gh release create "$RELEASE_TAG" --verify-tag --generate-notes --title "$RELEASE_TAG"
+            gh release create "$RELEASE_TAG" "$ci_dir/$asset" "$ci_dir/$asset.sha256" \
+              --verify-tag --generate-notes --title "$RELEASE_TAG"
           fi
+          # A retry must never overwrite an existing asset or promote a partial release.
+          live_dir=$(mktemp -d "$RUNNER_TEMP/live.XXXXXXXX")
+          gh release download "$RELEASE_TAG" --pattern "$asset" --pattern "$asset.sha256" --dir "$live_dir"
+          check_assets "$live_dir"
       - name: Move stable to the release
         env:
           GH_TOKEN: ${{ github.token }}
