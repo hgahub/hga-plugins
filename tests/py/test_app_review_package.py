@@ -30,11 +30,13 @@ def test_reproducible_desktop_package(tmp_path):
     assert archive.read_bytes() == build(tmp_path / "second").read_bytes()
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     assert archive.with_suffix(".zip.sha256").read_text() == f"{digest}  {archive.name}\n"
+    install = (ROOT / "site/public/index.html").read_text(encoding="utf-8")
+    assert archive.name in install and f'id="zip-sha">{digest}</code>' in install
     skill = "skills/app-review/"
     with zipfile.ZipFile(archive) as z:
         assert z.namelist() == sorted([
             "plugin.json", "LICENSE", "PRIVACY.md", "assets/logo.png", "assets/icon.svg", skill + "SKILL.md",
-            *(skill + "scripts/" + name for name in ("app_review.py", "live_check.py", "review.py")),
+            *(skill + "scripts/" + name for name in ("app_review.py", "live_check.py", "review.py", "windows_job.py")),
             *(skill + "assets/" + name for name in ("checks.json", "hu.json", "report.css", "report.js", "report.schema.json")),
         ])
         manifest = json.loads(z.read("plugin.json"))
@@ -43,6 +45,7 @@ def test_reproducible_desktop_package(tmp_path):
         assert set(ext) == {"requires_local_executor", "interface"} and ext["requires_local_executor"] is True
         ui = ext["interface"]
         assert ui["displayName"] == "HGA App Review" and 0 < len(ui["shortDescription"]) <= 30
+        assert ui["privacyPolicyURL"] in install
         assert ui["privacyPolicyURL"].startswith("https://github.com/hgahub/hga-plugins/blob/")
         assert struct.unpack(">II", z.read(ui["logo"][2:])[16:24]) == (1024, 1024)
         assert b'viewBox="0 0 1024 1024"' in z.read(ui["composerIcon"][2:])

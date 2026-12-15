@@ -373,11 +373,17 @@ def test_a_timeout_stops_the_command_and_its_children(tmp_path, gitenv):
     parent = tmp_path / "parent.py"
     parent.write_text("import subprocess, sys, time\n"
                       f"subprocess.Popen([sys.executable, {str(child)!r}])\ntime.sleep(60)\n", encoding="utf-8")
-    ev = rv.run_command(repo, [sys.executable, str(parent)], 1, other=True)
-    assert ev["exit_code"] == 124 and "timed out" in ev["output"]
-    import time
-    time.sleep(4)
-    assert not marker.exists()
+    control = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"])
+    try:
+        ev = rv.run_command(repo, [sys.executable, str(parent)], 1, other=True)
+        assert ev["exit_code"] == 124 and "timed out" in ev["output"]
+        import time
+        time.sleep(4)
+        assert not marker.exists()
+        assert control.poll() is None
+    finally:
+        control.kill()
+        control.wait(timeout=5)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="SIGTERM to a console process")

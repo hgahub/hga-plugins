@@ -25,7 +25,7 @@ Installed it under the old name, `hgahub/claude-plugins`? It keeps updating: Git
 ### Codex
 
 For just the review workflow, see the [standalone HGA App Review Desktop test package](docs/app-review-desktop.md)
-and its [privacy policy](docs/hga-app-review-privacy.md). Desktop 1.0.2 has its own version and checksum. It is not listed in the OpenAI Plugin Directory.
+and its [privacy policy](docs/hga-app-review-privacy.md). Desktop 1.0.3 has its own version and checksum. It is not listed in the OpenAI Plugin Directory.
 
 The planning chain (`hga:init`, `hga:knowledge`, `hga:intent`, `hga:new-issue`, `hga:triage` A–C) and
 `hga:app-review` install into the Codex CLI from the same repository and branch:

@@ -58,8 +58,8 @@ test("reject malformed replies and private extras without echoing them or printi
 });
 
 test("Desktop has independent version, digest, privacy and installation guidance", () => {
-  const name = "HGA-App-Review-1.0.2.zip";
-  const digest = "62182cb7175051da05d7a9394001735092513b2d29a5dac3515d83c43467bd6f";
+  const name = "HGA-App-Review-1.0.3.zip";
+  const digest = "bfa7f9c1d7bc6172bd6c04b0cdd2588a513a659f3272e242982d84cb3e913d99";
   const install = html.match(/<section id="install"[^>]*>([\s\S]*?)<\/section>/)[1];
   assert.ok(install.includes(name));
   assert.ok(install.includes(`id="zip-sha">${digest}</code>`));

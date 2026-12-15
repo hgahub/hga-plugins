@@ -10,10 +10,10 @@ See the [privacy policy](hga-app-review-privacy.md) before sharing any output.
 The standalone ZIP contains App Review only. The full marketplace plugin has a separate version.
 The OpenAI Plugin Directory declined the skills-only upload on December 15, 2026. No listing is live.
 
-Starting with the v1.6.0 release workflow, look for `HGA-App-Review-1.0.2.zip` and its matching
+Starting with the v1.6.0 release workflow, look for `HGA-App-Review-1.0.3.zip` and its matching
 `.zip.sha256` file under [GitHub Releases](https://github.com/hgahub/hga-plugins/releases).
 For this version the reviewed ZIP digest is
-`62182cb7175051da05d7a9394001735092513b2d29a5dac3515d83c43467bd6f`.
+`bfa7f9c1d7bc6172bd6c04b0cdd2588a513a659f3272e242982d84cb3e913d99`.
 Use the release asset directly. The GitHub-generated source archive contains the full repository.
 If the release is pending, build from the reviewed checkout or use the Actions artifact below.
 
@@ -29,6 +29,18 @@ CI keeps the **HGA-App-Review-Desktop** artifact for 14 days. Extract the Action
 Keep the inner ZIP and its SHA-256 file together. Verify the digest against the reviewed PR as
 well as the sidecar. A checksum alone cannot authenticate its author.
 
+The previous 1.0.2 archive remains identifiable by SHA-256
+`62182cb7175051da05d7a9394001735092513b2d29a5dac3515d83c43467bd6f`.
+Do not rename it to 1.0.3.
+
+## Command timeouts on Windows
+
+Version 1.0.3 launches each approved project command in a dedicated Windows job when the host permits
+it. A timeout returns command evidence with exit code 124. If the job cannot be verified empty, the
+helper warns that child processes may still be running. A restricted host can deny job assignment or
+process termination. Check the specific command and its children before retrying or removing the
+scratch directory. Leave unrelated processes alone. The helper does not request elevation.
+
 ## Clean installation test
 
 Use an empty local marketplace and a new process-local CODEX_HOME. Never point it at the full
@@ -43,7 +55,7 @@ $ErrorActionPreference = 'Stop'
 Get-Command git,codex,py -ErrorAction Stop | Select-Object Name,Source
 py -3 -I -c "import sys; print(sys.executable,sys.version); sys.exit(sys.version_info < (3,9))"
 if ($LASTEXITCODE) { throw 'Python 3.9+ required. Check the launcher and Store aliases.' }
-$zip = Get-Item .\HGA-App-Review-1.0.2.zip
+$zip = Get-Item .\HGA-App-Review-1.0.3.zip
 $hash = (Get-FileHash $zip.FullName -Algorithm SHA256).Hash
 if ($hash -ne ((Get-Content "$($zip.FullName).sha256" -Raw) -split '\s+')[0]) { throw 'Checksum mismatch' }
 $test = Join-Path $env:TEMP ("hga-" + [guid]::NewGuid().ToString('N'))
@@ -69,7 +81,7 @@ same three Codex commands with the absolute market path. Expect one enabled test
 For the user-facing check use a dedicated Windows test user or VM and a separate Desktop profile.
 In that test environment register the same marketplace with the profile used by Desktop. Changing
 CODEX_HOME in a shell alone cannot redirect a running app. Confirm that the plugin card shows
-**HGA App Review 1.0.2**, one skill and the expected icon. Open a local thread with the plugin
+**HGA App Review 1.0.3**, one skill and the expected icon. Open a local thread with the plugin
 and confirm that its skill resolves under the test profile. Stop if the normal profile is active.
 Use a scratch directory outside the project. Verify write access before each stage. If Windows
 reports error 3 or 5, use a fresh writable directory and start the review over.

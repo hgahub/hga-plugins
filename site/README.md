@@ -83,7 +83,7 @@ node site/check-pilot.mjs --live
 
 Before promoting the site, confirm that GitHub Releases offers the named Desktop ZIP and its
 sidecar. Compare the SHA-256 with the value pinned on the installation page. Check the reviewed ZIP
-locally with `node site/product.browser.mjs /path/to/playwright-core/index.mjs /path/to/HGA-App-Review-1.0.2.zip`.
+locally with `node site/product.browser.mjs /path/to/playwright-core/index.mjs /path/to/HGA-App-Review-1.0.3.zip`.
 The optional last argument tests a positive match. The default browser check tests mismatches, the
 size limit, navigation and absence of external requests. The page reads at most 5 MB locally,
 never extracts the ZIP and resets the selection on navigation. A matching hash cannot authenticate

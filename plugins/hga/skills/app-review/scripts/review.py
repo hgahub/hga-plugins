@@ -20,8 +20,8 @@ Desktop skips even version probes unless you select an analyzer with --tool. Rep
 `run` runs one command the user approved, in the repository, and prints its evidence item (exit code, duration and
 the output's tail, secrets masked) as JSON. It runs only a command `commands` lists, unless `--other` says the user
 named it themself; and it always refuses a command that starts the application (`npm start`, a dev server, an HTTP
-server, `docker compose up`, …): the review never starts the app. A listed command runs as listed; at its timeout
-the command and every process it started are stopped.
+server, `docker compose up`, …): the review never starts the app. On timeout the helper attempts to stop the command
+and its descendants and warns when cleanup cannot be confirmed.
 
 `scan` decides the catalog's `script` checks from the tracked files and git history, and its `tool` checks with the
 installed analyzers (an absent analyzer makes its checks `not_assessed`, with an install hint). It reads the
@@ -71,6 +71,11 @@ else:
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import app_review as engine  # noqa: E402  (the report engine, next to this file)
+
+if os.name == "nt":
+    import windows_job
+else:
+    windows_job = None
 
 CATALOG_PATH = HERE.parent / "assets" / "checks.json"
 PLUGIN_ROOT = HERE.parents[2]
@@ -1267,19 +1272,46 @@ def _words(command: str) -> list[str]:
         return [command]
 
 
-def _kill_tree(p: subprocess.Popen) -> None:
-    """Stops the command and every process it started (the shell alone would leave its children running)."""
+_CLEANUP_WARNING = "Cleanup unconfirmed. Child processes may still be running."
+
+
+def _kill_tree(p: subprocess.Popen, job) -> bool:
+    if windows_job is not None:
+        return windows_job.stop(p, job)
     try:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
-        else:
-            os.killpg(p.pid, signal.SIGKILL)
+        os.killpg(p.pid, signal.SIGKILL)
+        return True
     except OSError:
-        pass
+        try:
+            p.kill()
+        except OSError:
+            pass
+        return False
+
+
+def _collect(p: subprocess.Popen, timeout: int) -> tuple[bytes, int, str]:
+    job = None
     try:
-        p.kill()
-    except OSError:
-        pass
+        if windows_job is not None:
+            job = windows_job.assign(p)
+        raw, _ = p.communicate(input=b"1" if windows_job is not None else None, timeout=timeout)
+        return raw, p.returncode, ""
+    except subprocess.TimeoutExpired:
+        stopped = _kill_tree(p, job)
+        try:
+            raw, _ = p.communicate(timeout=3)
+        except (subprocess.TimeoutExpired, OSError):
+            raw, stopped = b"", False
+        detail = "Process group stopped." if stopped else _CLEANUP_WARNING
+        return raw, 124, f"\n(timed out after {timeout} s. {detail})"
+    except BaseException:
+        # Keep the original interrupt visible even when the host refuses cleanup.
+        if not _kill_tree(p, job):
+            print(_CLEANUP_WARNING, file=sys.stderr)
+        raise
+    finally:
+        if job is not None:
+            windows_job.close(job)
 
 
 def run_command(repo: Path, words: list[str], timeout: int, other: bool = False) -> dict:
@@ -1299,26 +1331,13 @@ def run_command(repo: Path, words: list[str], timeout: int, other: bool = False)
     if not other and command not in listed:
         raise UsageError(f"refused: `{command}` is not one of the repository's listed commands "
                          f"({', '.join(listed) or 'none'}); a command the user named themself needs --other")
-    group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
     start = time.monotonic()
-    p = subprocess.Popen(command, shell=True, cwd=str(repo), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                         stderr=subprocess.STDOUT, **group)
-    try:
-        raw, _ = p.communicate(timeout=timeout)
-        code = p.returncode
-        note = ""
-    except subprocess.TimeoutExpired:
-        _kill_tree(p)
-        try:
-            raw, _ = p.communicate(timeout=10)
-        except subprocess.TimeoutExpired:
-            raw = b""
-        code, note = 124, f"\n(timed out after {timeout} s; the command and its child processes were stopped)"
-    except BaseException:
-        # Interrupted (Ctrl+C, or the host stopping review.py — `main` turns SIGTERM into SystemExit): the command
-        # runs in its own process group, so it would outlive review.py unless it is stopped here.
-        _kill_tree(p)
-        raise
+    if windows_job is not None:
+        p = windows_job.start(command, repo)
+    else:
+        p = subprocess.Popen(command, shell=True, cwd=str(repo), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, start_new_session=True)
+    raw, code, note = _collect(p, timeout)
     output = (raw or b"").decode("utf-8", "replace") + note
     tail = "\n".join(output.strip().splitlines()[-30:])[-2000:]
     return {"kind": "command", "command": mask(command), "exit_code": code,
