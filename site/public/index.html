@@ -101,20 +101,43 @@
       <section id="install" class="page" hidden>
         <div class="overline">For developers · Getting started</div>
         <h1>Run your first review.</h1>
-        <p>Choose your CLI and run its two commands in a terminal. The stable HGA plugin includes App Review.
-          You’ll need Git, Python 3.9+ and a checkout you’re authorized to review.</p>
-        <h2>Codex CLI</h2>
+        <p>Choose the full HGA workflow for issue tracking and reviews, or the standalone Desktop
+          package for App Review alone. Both need Git, Python 3.9+ and a checkout you’re authorized to review.</p>
+        <h2>Full HGA plugin · stable</h2>
+        <p>Choose your CLI and run its two commands in a terminal.</p>
+        <h3>Codex CLI</h3>
         <pre><code>
 codex plugin marketplace add hgahub/hga-plugins --ref stable
 codex plugin add hga@hga-plugins
 </code></pre>
         <p>Open a new Codex session in the checkout and select <code>$hga:app-review</code>.</p>
-        <h2>Claude Code</h2>
+        <h3>Claude Code</h3>
         <pre><code>
 claude plugin marketplace add hgahub/hga-plugins#stable
 claude plugin install hga@hga-plugins
 </code></pre>
         <p>Start a new session in the checkout and run <code>/hga:app-review</code>.</p>
+        <h2>App Review Desktop · 1.0.2</h2>
+        <p>This standalone edition runs in a local thread. It is not listed in the OpenAI Plugin Directory.
+          Read the <a href="https://github.com/hgahub/hga-plugins/blob/0cf93d6aebbefe6449a4de283f2b56c993ae557b/docs/hga-app-review-privacy.md">privacy notice</a>
+          before reviewing a project. Your assistant may send excerpts to its model provider.</p>
+        <p>Look for <code>HGA-App-Review-1.0.2.zip</code> under Assets in
+          <a href="https://github.com/hgahub/hga-plugins/releases">GitHub Releases</a>.
+          Skip the source archive. If the asset is unavailable, follow the
+          <a href="https://github.com/hgahub/hga-plugins/blob/aacb75f/docs/app-review-desktop.md#build-or-download">build guide</a>.</p>
+        <details id="zip-check">
+          <summary>Verify the Desktop ZIP</summary>
+          <p>Choose the ZIP to compare it with the reviewed 1.0.2 file. This check stays in
+            your browser. It checks file identity only.</p>
+          <small>Expected SHA-256</small>
+          <code id="zip-sha">62182cb7175051da05d7a9394001735092513b2d29a5dac3515d83c43467bd6f</code>
+          <label for="zip-file">Desktop ZIP (up to 5 MB)</label>
+          <input type="file" id="zip-file" accept=".zip" />
+          <output id="zip-result" for="zip-file" role="status"></output>
+        </details>
+        <p>After checking the file, follow the
+          <a href="https://github.com/hgahub/hga-plugins/blob/aacb75f/docs/app-review-desktop.md#clean-installation-test">isolated installation guide</a>
+          and open a fresh local thread.</p>
         <h2>Check the result</h2>
         <p>Review any requests to run project commands or search the web before approving. Your chosen
           agent and optional tools have their own data policies. Keep the report private.</p>

@@ -45,8 +45,23 @@ try {
     await fit("limits");
     await page.locator('nav a[href="#install"]').click();
     await fit("install");
+    await page.locator("#zip-check summary").click();
+    const zip = page.locator("#zip-file");
+    const result = page.locator("#zip-result");
+    const pick = (buffer) => zip.setInputFiles({ name: "test.zip", mimeType: "application/zip", buffer });
+    if (process.argv[3]) {
+      await pick(readFileSync(process.argv[3]));
+      await result.getByText("Matches the reviewed", { exact: false }).waitFor();
+    }
+    await pick(Buffer.from("different bytes"));
+    await result.getByText("Checksum mismatch", { exact: false }).waitFor();
+    await fit("install");
+    await pick(Buffer.alloc(5_000_001));
+    assert.match(await result.innerText(), /too large/);
     await page.locator('#install a[href="#respond"]').click();
     await fit("respond");
+    assert.equal(await zip.inputValue(), "");
+    assert.equal(await result.textContent(), "");
     const mail = page.locator("#email-draft");
     assert.equal(await mail.getAttribute("href"), null);
     await page.selectOption("#first", "yes");
