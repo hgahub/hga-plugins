@@ -1,6 +1,6 @@
 # HGA App Review privacy policy
 
-Effective December 15, 2026 · Desktop edition 1.0.1 · Heizer Gábor
+Effective December 15, 2026 · Desktop edition 1.0.2 · Heizer Gábor
 
 HGA App Review helps developers inspect their own Git checkout. The package has no developer backend, analytics, advertising, account, remote MCP server or automatic upload. I do not receive or sell your review data. Running locally still involves your desktop assistant and any external tools you choose.
 
