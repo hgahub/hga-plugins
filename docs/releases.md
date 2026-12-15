@@ -64,8 +64,10 @@ The tag push is the publication decision. `.github/workflows/release.yml` then:
    (no macOS: GitHub's hosted macOS runners often go unassigned),
    plugin validation, pane tests and the TypeScript check. The documentation path exclusions do not apply
    to this reusable-workflow call.
-3. Creates a GitHub Release with generated notes from merged PRs and GitHub's source archives, after all
-   checks pass. Write access is limited to this final job; the built-in `GITHUB_TOKEN` is sufficient.
+3. Takes the Desktop ZIP and its SHA-256 file from the same run's CI artifact. The read-only
+   verification job independently builds the tagged source and supplies the expected checksum.
+   The publish job checks both files, attaches them to the GitHub Release with generated notes,
+   then downloads and checks the published pair again. Only that job gets write access.
 4. Moves the `stable` branch to the tagged commit, creating it on the first release. It only fast-forwards:
    a tag older than `stable` leaves it unchanged.
 
@@ -142,6 +144,8 @@ The redirect lasts only while nothing else takes the old name. To recover:
 For a transient runner or publication failure, rerun the failed jobs in the same Actions run. An existing
 release is left unchanged, and a tag moved or removed while CI ran prevents publication. Never force-move
 a published version tag. For a code, manifest or workflow defect, fix it in a PR, choose a higher version,
-merge and push a new tag. If the `stable` step failed after the release was created, rerunning the job moves it.
+merge and push a new tag. If only the `stable` step failed, rerun the publish job while the CI artifact is available.
+It reuses the release only if it is public, final and has both matching files. Investigate a draft,
+missing asset or mismatch before retrying. Never overwrite an existing asset to satisfy the check.
 If it fails because the token may not update workflow files, fast-forward it yourself, never with `--force`:
 `git push origin refs/tags/vX.Y.Z^{commit}:refs/heads/stable`. Do not push anything else to `stable`.

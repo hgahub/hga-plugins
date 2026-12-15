@@ -7,6 +7,16 @@ See the [privacy policy](hga-app-review-privacy.md) before sharing any output.
 
 ## Build or download
 
+The standalone ZIP contains App Review only. The full marketplace plugin has a separate version.
+The OpenAI Plugin Directory declined the skills-only upload on December 15, 2026. No listing is live.
+
+Starting with the v1.6.0 release workflow, look for `HGA-App-Review-1.0.2.zip` and its matching
+`.zip.sha256` file under [GitHub Releases](https://github.com/hgahub/hga-plugins/releases).
+For this version the reviewed ZIP digest is
+`62182cb7175051da05d7a9394001735092513b2d29a5dac3515d83c43467bd6f`.
+Use the release asset directly. The GitHub-generated source archive contains the full repository.
+If the release is pending, build from the reviewed checkout or use the Actions artifact below.
+
 Run `python3 scripts/build_app_review.py --output /tmp/hga-desktop` from the repository root.
 On Windows use `py -3 scripts/build_app_review.py --output "$env:TEMP\hga-desktop"`.
 The allowlist, fixed timestamps, permissions, sorted paths, uncompressed entries and LF text
