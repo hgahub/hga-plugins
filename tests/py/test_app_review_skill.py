@@ -216,7 +216,7 @@ def test_assemble_takes_titles_from_the_catalog_and_fills_the_rest(tmp_path, git
     report, errs, filled = rv.assemble(data, agent, "hu")
     assert errs == []
     recs = by_id(report)
-    assert recs["architecture.layers_separated"]["title"] == "User interface, domain logic and storage live in separate modules"
+    assert recs["architecture.layers_separated"]["title"] == "A felület, az üzleti logika és az adattárolás külön modulokban található"
     assert recs["architecture.layers_separated"]["fix"]  # the catalog's fix template
     assert "functionality.tests_pass" in filled and recs["functionality.tests_pass"]["status"] == "not_assessed"
     assert report["language"] == "hu" and len(report["checks"]) == len(rv.load_catalog()["checks"])
@@ -1112,3 +1112,117 @@ def test_live_scoped_expiring_observation(owned_health, tmp_path):
     assert read(obs).returncode != 0
     assert live(owned_health, "--owner-consent", "--test-data").returncode != 0
     assert source.read_bytes() == original and visits == ["/health"]
+
+
+def test_only_selected_analyzers_are_probed_and_reported(tmp_path, gitenv, monkeypatch):
+    repo = trial_repo(tmp_path)
+    probes = []
+    monkeypatch.setattr(rv.shutil, "which", lambda name: probes.append(name))
+    data = rv.scan(repo, "en", selected=["betterleaks", "syft"])
+    assert sorted(probes) == ["betterleaks", "syft"]
+    assert data["tools"]["osv-scanner"]["installed"] is None
+    assert data["tools"]["betterleaks"]["installed"] is False
+    rows = by_id(data)
+    assert "betterleaks" in rows["security.secrets_in_code"]["reason"]
+    assert "gitleaks" not in rows["security.secrets_in_code"]["reason"]
+    assert "No analyzer selected" in rows["security.dependency_vulnerabilities"]["reason"]
+
+
+def test_inspect_only_masked_tracked_strict_source(tmp_path, gitenv):
+    name = "példa adatok/minta.txt"
+    repo = make_repo(tmp_path / "Árvíz próba", {name: "first\n" + FAKE_TOKEN + '\n"token": "synthetic123"\nlast'})
+    scan = tmp_path / "scan.json"
+    assert cli("scan", repo, "--strict", "--no-tools", "-o", scan).returncode == 0
+    (repo / "private.txt").write_text(FAKE_TOKEN, encoding="utf-8")
+
+    def inspect(*args, expected=0):
+        proc = cli("inspect", repo, "--scan", scan, *args)
+        assert proc.returncode == expected and FAKE_TOKEN not in proc.stdout + proc.stderr
+        return json.loads(proc.stdout) if not expected else None
+
+    assert inspect()["files"] == [name]
+    assert inspect("--path", name, "--start", 2, "--count", 3)["lines"] == ["[masked]", "[masked]", "last"]
+    for path in ("private.txt", "../scan.json", str(repo / name)):
+        inspect("--path", path, expected=2)
+    inspect("--count", 101, expected=2)
+    (repo / name).write_text("changed", encoding="utf-8")
+    inspect("--path", name, expected=2)
+
+
+@pytest.mark.parametrize("eol", [b"\n", b"\r\n"], ids=["lf", "crlf"])
+def test_inspect_rejects_multiline_credentials_before_slicing(tmp_path, gitenv, eol):
+    marker = "synthetic" + "12345678901234567890"
+    repo = make_repo(tmp_path / "repo", {"README.md": "safe"})
+    prefixes = {"plain": "password:", "quoted": '"token":', "auth": "Bearer"}
+    for name, prefix in prefixes.items():
+        (repo / name).write_bytes(prefix.encode() + eol + b"  " + marker.encode() + eol)
+    subprocess.run(["git", "-C", str(repo), "add", "-A"], check=True, capture_output=True)
+    scan = tmp_path / "scan.json"
+    assert cli("scan", repo, "--strict", "--no-tools", "-o", scan).returncode == 0
+    for name in prefixes:
+        for window in ([], ["--start", 2, "--count", 1]):
+            proc = cli("inspect", repo, "--scan", scan, "--path", name, *window)
+            assert not proc.stdout and marker not in proc.stderr
+            assert proc.returncode == 2 and "multiline credential" in proc.stderr
+
+
+def test_strict_reassessment_is_not_a_source_fix(tmp_path, gitenv):
+    repo = make_repo(tmp_path / "r", {"README.md": "one\ntwo\nthree\n"})
+    data = rv.scan(repo, "en", False, strict=True)
+
+    def report(line, status):
+        rows = [dict(check_id=cid, status=st, summary="example", confidence="medium",
+                     evidence=[dict(kind="file", path="README.md", line=n)], fix="example")
+                for cid, st, n in [("support.agent_commands", "failed", line),
+                                   ("reliability.error_handling", status, 1)]]
+        result, errors, _ = rv.assemble(data, rows)
+        assert not errors
+        return result
+
+    before, after = report(3, "ok"), report(2, "failed")
+    for a, b in ((before, after), (after, before)):
+        delta = ar.compare(a, b)
+        assert delta["same_checkout"] and not delta["new"] and not delta["fixed"]
+        assert [x["check_id"] for x in delta["reassessed"]] == ["reliability.error_handling"]
+        assert sorted(x["change"] for x in delta["evidence_changed"]) == ["added", "removed"]
+        assert "Újraértékelés azonos forráson" in ar.render(dict(b, language="hu"), a)
+    changed = ar.compare(before, dict(after, checkout_sha256="a" * 64))
+    assert changed["fixed"] and changed["new"] and not changed["same_checkout"]
+
+
+@pytest.mark.parametrize("command,expected", [
+    ("node test.js", "ok"), ('node --test "./próba 1.js"', "ok"),
+    ("node absent.js", "failed"), ("node test.js && node app.js", "failed"),
+    ("node ../test.js", "failed"), ("node ignored.js", "failed"),
+])
+def test_direct_node_test_target(tmp_path, gitenv, command, expected):
+    repo = make_repo(tmp_path / "r", {"package.json": json.dumps({"scripts": {"test": command}}),
+                                     "test.js": "require('node:assert').ok(true)", "próba 1.js": "test()"})
+    (repo / "ignored.js").write_text("test()", encoding="utf-8")
+    data = rv.scan(repo, "en", False, strict=True)
+    assert by_id(data)["functionality.tests_exist"]["status"] == expected
+    report, errors, _ = rv.assemble(data, [])
+    assert not errors and not rv.strict_errors(repo, report, data, [])
+    assert by_id(report)["functionality.tests_pass"]["status"] == "not_assessed"
+
+
+def test_locale_does_not_change_findings_or_evidence(tmp_path, gitenv):
+    repo = trial_repo(tmp_path)
+    scan = rv.scan(repo, "en", False, strict=True)
+    en, hu = [rv.assemble(scan, [], lang)[0] for lang in ("en", "hu")]
+    messages = json.loads(rv.CATALOG_PATH.with_name("hu.json").read_bytes())
+    assert set(messages) == set(by_id(en)) == set(by_id(hu))
+    for cid, row in by_id(hu).items():
+        original = by_id(en)[cid]
+        assert row["title"] == messages[cid]["title"] != original["title"]
+        for key in ("evidence", "status", "confidence", "severity", "applicable"):
+            assert row.get(key) == original.get(key)
+        for key in ("summary", "reason", "fix"):
+            if key in original:
+                assert row[key] != original[key]
+    assert not rv.strict_errors(repo, hu, scan, [])
+    assert not rv.repeat([en, hu])["deterministic_differences"]
+    delta = ar.compare(en, hu)
+    assert not any(delta[k] for k in ("new", "fixed", "reassessed", "evidence_changed"))
+    by_id(hu)["security.credential_patterns"]["title"] = "changed"
+    assert rv.strict_errors(repo, hu, scan, [])

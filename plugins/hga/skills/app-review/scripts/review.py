@@ -1,10 +1,11 @@
 """The /hga:app-review run helpers: the check catalog, the deterministic scan, assembling and publishing a report.
 
     python3 review.py catalog  [--json]
-    python3 review.py tools    [--json]
+    python3 review.py tools    [--json] [--tool NAME ...]
     python3 review.py commands <repo> [--json]
     python3 review.py run      <repo> [--timeout S] [--other] [--receipt FILE] [--kind test|build|bench] -- <command…>
-    python3 review.py scan     <repo> -o <scan.json> [--language en] [--profile PROFILE] [--no-tools] [--strict]
+    python3 review.py scan     <repo> -o <scan.json> [--language en] [--profile PROFILE] [--no-tools | --tool NAME ...] [--strict]
+    python3 review.py inspect  <repo> --scan <scan.json> [--path PATH] [--start N] [--count N]
     python3 review.py assemble <scan.json> [--agent <agent.json>] [--language en] -o <report.json>
     python3 review.py publish  <report.json> --repo <repo> [--no-previous] [--strict --scan FILE [--receipt FILE]…]
     python3 review.py repeat   <report.json> <report.json> [<report.json>…] [--json]
@@ -12,7 +13,7 @@
 `catalog` checks and prints `../assets/checks.json`: every dimension, at least three checks each, unique IDs.
 
 `tools` finds the supported analyzers on the PATH (OSV-Scanner, Gitleaks or Betterleaks, Syft) and their versions.
-It installs and downloads nothing.
+Desktop skips even version probes unless you select an analyzer with --tool. Repeat for each approved name.
 
 `commands` lists the repository's own test, build and benchmark commands from its manifests. It runs nothing.
 
@@ -73,6 +74,9 @@ import app_review as engine  # noqa: E402  (the report engine, next to this file
 
 CATALOG_PATH = HERE.parent / "assets" / "checks.json"
 PLUGIN_ROOT = HERE.parents[2]
+# Preserve automatic discovery in the full HGA distribution only. A detached skill defaults to no probes.
+FULL_HGA = (PLUGIN_ROOT / ".codex-plugin/plugin.json").is_file() and not (PLUGIN_ROOT / "plugin.json").exists()
+DEFAULT_TOOLS = None if FULL_HGA else ()
 DECIDERS = ("script", "tool", "run", "web", "agent")
 OUT_DIR = PurePosixPath(".hga") / "app-review"
 MAX_TEXT_BYTES = 2_000_000
@@ -216,7 +220,7 @@ def vendored(rel: str) -> bool:
 
 
 def plugin_version() -> str:
-    for manifest in (".claude-plugin", ".codex-plugin"):
+    for manifest in (".", ".claude-plugin", ".codex-plugin"):
         p = PLUGIN_ROOT / manifest / "plugin.json"
         if p.is_file():
             return json.loads(p.read_text(encoding="utf-8"))["version"]
@@ -552,14 +556,42 @@ def check_agent_instruction_files(ctx: dict, c: dict) -> dict:
 TEST_FILE = re.compile(r"(?:test_.+\.py|.+_test\.(?:py|go|rb|exs?)|.+\.(?:test|spec)\.[cm]?[jt]sx?|.+Tests?\.(?:java|kt|cs|swift)|.+_spec\.rb)$")
 
 
+def node_test_target(ctx: dict) -> Optional[str]:
+    """Recognize a direct Node entry point only. Never evaluate package scripts."""
+    if "package.json" not in ctx["tracked_set"]:
+        return None
+    try:
+        scripts = json.loads(read_text(ctx["repo"], "package.json") or "{}").get("scripts")
+    except (ValueError, AttributeError, RecursionError):
+        return None
+    command = scripts.get("test") if isinstance(scripts, dict) else None
+    if not isinstance(command, str):
+        return None
+    match = re.fullmatch(r"""node\s+(?:--test\s+)?(["']?)(?:\./)?([\w./ -]+\.[cm]?js)\1""", command.strip())
+    if not match:
+        return None
+    quote, target = match.groups()
+    if (not quote and " " in target) or target.startswith("-") or vendored(target):
+        return None
+    text = read_text(ctx["repo"], target) if target in ctx["tracked_set"] else None
+    if text and re.search(r"\b(?:node:(?:assert|test)|(?:describe|test|it|assert)\s*[(.])", text):
+        return target
+    return None
+
+
 def check_tests_exist(ctx: dict, c: dict) -> dict:
     found = [f for f in ctx["files"] if not vendored(f) and (
         TEST_FILE.fullmatch(base(f)) or any(p in ("test", "tests", "__tests__", "spec") for p in f.split("/")[:-1]))]
+    if not found:
+        target = node_test_target(ctx)
+        if target:
+            return record(c, "ok", f"The test script references {target}. Execution was not verified.",
+                          [ev_file("package.json"), ev_file(target)], confidence="medium")
     if found:
         return record(c, "ok", f"{len(found)} test file(s), e.g. {', '.join(found[:3])}", [ev_file(f) for f in found[:3]])
     if not ctx["sources"]:
         return record(c, "not_assessed", reason="No source file is tracked.")
-    return record(c, "failed", "No test file is tracked.",
+    return record(c, "failed", "No tracked test file matched the supported patterns.",
                   [ev_listing(f"{len(ctx['sources'])} source files; no test file")])
 
 
@@ -846,17 +878,24 @@ def run_capture(cmd: list[str], cwd: Optional[Path] = None, timeout: int = 900,
         return 127, "", str(e), time.monotonic() - start
 
 
-def detect_tools(cat: dict) -> dict:
-    out = {}
+def tool_metadata(cat: dict) -> dict:
+    return {name: {"installed": None, **{k: spec[k] for k in ("purpose", "install", "network")}}
+            for name, spec in cat["analyzers"].items()}
+
+
+def detect_tools(cat: dict, selected=DEFAULT_TOOLS) -> dict:
+    out = tool_metadata(cat)
     for name, spec in cat["analyzers"].items():
+        info = out[name]
+        if selected is not None and name not in selected:
+            continue
         path = shutil.which(name)
-        info = {"installed": bool(path), "purpose": spec["purpose"], "install": spec["install"], "network": spec["network"]}
+        info["installed"] = bool(path)
         if path:
             code, so, se, _ = run_capture([path, *spec["version_args"]], timeout=30,
                                           env=NO_SYFT_UPDATE_CHECK if name == "syft" else None)
             m = re.search(r"\d+\.\d+\.\d+", so + se)
             info.update(path=path, version=m.group(0) if m else "unknown")
-        out[name] = info
     return out
 
 
@@ -1088,7 +1127,8 @@ def apply_profile(row: dict, profile: str, files: set) -> None:
             row.update(status="not_assessed", reason=note, confidence="medium")
 
 
-def scan(repo: Path, language: str, use_tools: bool = True, strict: bool = False, profile: str = "generic") -> dict:
+def scan(repo: Path, language: str, use_tools: bool = True, strict: bool = False,
+         profile: str = "generic", selected=DEFAULT_TOOLS) -> dict:
     if profile not in PROFILE_REASONS:
         raise UsageError("unknown application profile")
     before = snapshot(repo) if strict else None
@@ -1098,8 +1138,7 @@ def scan(repo: Path, language: str, use_tools: bool = True, strict: bool = False
     date = now_iso()
     ctx = {"repo": repo, "files": files, "tracked_set": set(files), "texts": texts, "sources": sources(files),
            "date": date, "strict": strict}
-    tools = detect_tools(cat) if use_tools else {n: {"installed": None, **{k: s[k] for k in ("purpose", "install", "network")}}
-                                                for n, s in cat["analyzers"].items()}
+    tools = detect_tools(cat, selected) if use_tools else tool_metadata(cat)
     done = {c["check_id"]: SCRIPT_CHECKS[c["check_id"]](ctx, c) for c in cat["checks"] if c["decided_by"] == "script"}
     for row in done.values():
         apply_profile(row, profile, ctx["tracked_set"])
@@ -1112,11 +1151,12 @@ def scan(repo: Path, language: str, use_tools: bool = True, strict: bool = False
             ctx["scan_root"].mkdir()
             ctx["left_out"] = tracked_copy(repo, files, ctx["scan_root"])
         for c in tool_checks:
-            if use_tools:
-                done[c["check_id"]] = TOOL_CHECKS[c["check_id"]](ctx, c, tools, cat)
+            enabled = [t for t in c["tools"] if tools[t]["installed"] is not None]
+            if enabled:
+                done[c["check_id"]] = TOOL_CHECKS[c["check_id"]](ctx, dict(c, tools=enabled), tools, cat)
             else:
-                done[c["check_id"]] = record(c, "not_assessed",
-                                             reason="Skipped by --no-tools. Installed analyzers were not checked.")
+                reason = "No analyzer selected." if use_tools else "Skipped by --no-tools."
+                done[c["check_id"]] = record(c, "not_assessed", reason=reason + " Installed analyzers were not checked.")
     checks = [done[c["check_id"]] for c in cat["checks"] if c["check_id"] in done]
     dirty = [ln[3:] for ln in git(repo, "status", "--porcelain", "--untracked-files=no").splitlines() if ln.strip()]
     result = {
@@ -1285,6 +1325,40 @@ def run_command(repo: Path, words: list[str], timeout: int, other: bool = False)
             "duration_s": round(time.monotonic() - start, 1), "output": mask(tail)}
 
 
+def inspect_source(repo: Path, scan_data: dict, rel: Optional[str], start: int, count: int) -> dict:
+    """Expose a bounded, masked view of the strict checkout. Never print raw input on errors."""
+    if start < 1 or not 1 <= count <= 100:
+        raise UsageError("use a positive start and a count from 1 to 100")
+    digest = scan_data.get("header", {}).get("checkout_sha256")
+    if not digest or digest != snapshot(repo) or scan_data.get("root") != str(repo):
+        raise UsageError("need a strict scan of the current checkout")
+    files = tracked(repo)
+    offset = start - 1
+    if rel is None:
+        return {"total": len(files), "files": mask_all(files[offset:offset + count])}
+    if rel not in files or mask(rel) != rel or (repo / rel).resolve() != repo / rel:
+        raise UsageError("expected an ordinary tracked path from the scan")
+    text = read_text(repo, rel)
+    if text is None or "PRIVATE KEY-----" in text:
+        raise UsageError("unavailable, binary, oversized or private key file")
+    # Check the matches themselves before slicing. Masking can preserve line breaks.
+    assignment = re.compile(r"""(?i)\b(?:password|passwd|pwd|secret|api[_-]?key|token)\b['"]?\s*[:=]\s*""")
+    patterns = [rx for _, rx in engine.SECRET_PATTERNS] + [assignment]
+    # A trailing line break also counts when the value starts on the next line.
+    if any(m[0].splitlines() != [m[0]] for rx in patterns for m in rx.finditer(text)):
+        raise UsageError("cannot safely inspect a multiline credential")
+    lines = text.splitlines()
+    result = []
+    for line in lines[offset:offset + count]:
+        if any(rx.search(line) for rx in patterns):
+            result.append("[masked]")
+        else:
+            result.append(line[:500])
+    if snapshot(repo) != digest:
+        raise UsageError("checkout changed during inspection")
+    return {"path": rel, "start": start, "total": len(lines), "lines": result}
+
+
 # --- assembling and publishing ------------------------------------------------------------------------------
 
 DEFAULT_REASON = {
@@ -1296,6 +1370,89 @@ DEFAULT_REASON = {
 }
 AGENT_KEYS = {"applicable", "check_id", "status", "summary", "evidence", "confidence", "reason", "fix", "fix_prompt", "tool",
               "tool_version"}
+
+
+HU_REASONS = {
+    DEFAULT_REASON["run"]: "A projekt parancsai nem futottak le. Nem volt jóváhagyás vagy megfelelő parancs.",
+    DEFAULT_REASON["web"]: "Nem történt webes keresés. Hiányzott a jóváhagyás vagy a keresőeszköz.",
+    DEFAULT_REASON["agent"]: "Az ügynök ezt a kérdést nem értékelte.",
+    DEFAULT_REASON["script"]: "A vizsgálat nem döntötte el ezt a kérdést.",
+    "No source file is tracked.": "Nincs követett forrásfájl.",
+    "No source file is tracked, so there is nothing to declare.": "Nincs követett forrásfájl.",
+    "No dependency manifest is tracked.": "Nem találtunk követett függőségleírót.",
+    "Skipped by --no-tools. Installed analyzers were not checked.": "A --no-tools kapcsoló letiltotta az elemzőket.",
+    "No analyzer selected. Installed analyzers were not checked.": "Nincs kiválasztott elemző. A telepítést sem ellenőriztük.",
+    "The checkout is a shallow clone: the history is incomplete.": "A klón előzményei hiányosak.",
+    "No dependency manifest: there is nothing to inventory.": "Nincs függőségleíró a leltárhoz.",
+    "OSV-Scanner found no lockfile or manifest it can read.": "Az OSV-Scanner nem talált olvasható zárolási fájlt vagy leírót.",
+    "A quoted test example may contain a real password. Confirm before treating it as synthetic.":
+        "Az idézett tesztadat valódi jelszó is lehet. Ellenőrizd az eredetét.",
+    "No tracked manifest that declares dependencies in an ecosystem with a lockfile: there is nothing to lock.":
+        "A támogatott leírókban nincs zárolható függőség.",
+    "Installed licence metadata includes untracked files. The tracked checkout fingerprint cannot establish their contents.":
+        "A licencadatok egy része nem követett fájlban van, ezért az ujjlenyomat nem igazolja a tartalmukat.",
+    "No dependency is installed inside the checkout (node_modules, .venv): the licences are read from the installed packages' manifests, without a separate tool.":
+        "A projektben nem találtunk telepített csomagot, amelynek a licencét ellenőrizhetnénk.",
+}
+
+
+def localize_hu(out: dict, c: dict, messages: dict) -> None:
+    """Localize catalog content only. Evidence and user-supplied assessments stay untouched."""
+    cid = c["check_id"]
+    item = messages[cid]
+    out["title"] = item["title"]
+    if out.get("fix") == c.get("fix") and item["fix"]:
+        out["fix"] = item["fix"]
+    reason = out.get("reason", "")
+    if reason in HU_REASONS:
+        out["reason"] = HU_REASONS[reason]
+    if c["decided_by"] not in ("script", "tool"):
+        return
+    if reason.startswith("Could not determine dependencies in: "):
+        out["reason"] = "Nem állapíthatók meg a függőségek ezekből a fájlokból: " + reason.split(": ", 1)[1]
+    elif reason.startswith(("cli: ", "library: ", "mobile: ", "web-service: ")):
+        profile = reason.split(":")[0]
+        explanation = {
+            "support.agent_instructions": "Az ügynök beállítása nem része az alkalmazásprofilnak.",
+            "architecture.dependency_manifest": "Ellenőrizd, hogy elég-e a szabványos könyvtár.",
+            "reliability.runtime_pinned": "Ellenőrizd a támogatott platform- és környezetverziókat.",
+            "performance.benchmarks_exist": "Tisztázd a mérési célokat és a platform mérőeszközeit.",
+        }
+        out["reason"] = f"{profile}: {explanation[cid]}"
+    elif " is not installed, so " in reason:
+        names, _, hint = reason.partition(" is not installed, so ")
+        links = hint.partition("assess it (")[2].removesuffix("). The review installs nothing.")
+        out["reason"] = "Hiányzó elemző: " + names.replace(" or ", " vagy ") + ". Telepítési útmutató: " + links
+    elif out.get("tool") and " failed (" in reason:
+        out["reason"] = reason.replace(" failed (", " hibát jelzett (", 1).replace("exit ", "kilépési kód ")
+    summary = out.get("summary")
+    if summary:
+        status = out["status"]
+        if status == "not_assessed" and cid == "security.credential_patterns":
+            out["summary"] = "Az idézett tesztadatok kézi ellenőrzést igényelnek."
+            return
+        text = item["ok" if status == "ok" else "failed"]
+        # Keep aggregate counts even when a check exceeds the evidence limit.
+        numbers = re.match(r"^(?:(?:Syft lists|OSV-Scanner reports|gitleaks reports|betterleaks reports) )?(\d+) ", summary)
+        if numbers:
+            labels = {
+                "security.credential_patterns": "Érintett sorok" if status == "failed" else "Vizsgált szövegfájlok",
+                "security.instructions_to_agents": "Érintett sorok" if status == "failed" else "Vizsgált szövegfájlok",
+                "security.dependency_vulnerabilities": "Sérülékenységek",
+                "architecture.components_inventory": "Összetevők",
+                "architecture.dependency_manifest": "Forrásfájlok" if status != "ok" else "Leírók",
+                "hidden_functions.tracking_sdk": "Csomagok" if status == "failed" else "Vizsgált leírók",
+                "support.bus_factor": "Szerzők",
+                "hidden_costs.copyleft_dependencies": "Függőségek",
+            }
+            text += f" {labels.get(cid, 'Találatok')}: {numbers.group(1)}."
+        if "web-service:" in summary:
+            text += " web-service: Mérd meg a válaszidőt és az áteresztőképességet terhelés alatt."
+        if "own analyzer configuration" in summary:
+            text += " Az elemző a projekt saját beállításait kihagyta."
+        if "possible test example" in summary:
+            text += " A tesztpéldákat és a generált UUID-ket külön kezeltük."
+        out["summary"] = text
 
 
 def assemble(scan_data: dict, agent: list, language: Optional[str] = None) -> tuple[dict, list[str], list[str]]:
@@ -1326,6 +1483,8 @@ def assemble(scan_data: dict, agent: list, language: Optional[str] = None) -> tu
         if r.get("status") not in allowed:
             errors.append(f"{where}: status must be one of {', '.join(allowed)}")
         given[cid] = r
+    lang = language or scan_data["header"]["language"]
+    hu = engine.load_json(str(CATALOG_PATH.with_name("hu.json"))) if lang.split("-")[0] == "hu" else None
     checks, filled = [], []
     for c in cat["checks"]:
         cid = c["check_id"]
@@ -1345,6 +1504,8 @@ def assemble(scan_data: dict, agent: list, language: Optional[str] = None) -> tu
             out["fix"] = c["fix"]
         if out["status"] == "not_assessed" and "applicable" not in out and not out.get("reason"):
             out["reason"] = DEFAULT_REASON[c["decided_by"]]
+        if hu:
+            localize_hu(out, c, hu)
         checks.append(out)
     header = dict(scan_data["header"])
     if language:
@@ -1384,6 +1545,8 @@ def publish(report_path: str, repo: Path, use_previous: bool = True, *, report: 
     if report is None:
         report = engine.load_report(report_path)
     folder = repo / OUT_DIR
+    if folder.resolve() != folder:
+        raise UsageError("report folder must not be redirected")
     stem = f"{report['date'][:10]}-{report['commit'][:7]}"
     n, name = 1, stem
     while (folder / f"{name}.json").exists() or (folder / f"{name}.html").exists():
@@ -1392,11 +1555,19 @@ def publish(report_path: str, repo: Path, use_previous: bool = True, *, report: 
     prev = previous_report(folder, report["repository"], set()) if use_previous and folder.is_dir() else None
     folder.mkdir(parents=True, exist_ok=True)
     json_path, html_path = folder / f"{name}.json", folder / f"{name}.html"
-    with open(json_path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
-    with open(html_path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(engine.render(report, prev[1] if prev else None))
-    result = {"json": json_path.relative_to(repo).as_posix(), "html": html_path.relative_to(repo).as_posix(),
+    rendered = engine.render(report, prev[1] if prev else None)
+    digests = {}
+    for path, content in ((json_path, json.dumps(report, ensure_ascii=False, indent=2) + "\n"),
+                          (html_path, rendered)):
+        data = content.encode("utf-8")
+        with path.open("xb") as fh:
+            fh.write(data)
+        if path.read_bytes() != data:
+            raise UsageError("published bytes differ from the generated report")
+        digests[path.suffix[1:]] = hashlib.sha256(data).hexdigest()
+    if engine.load_report(str(json_path)) != report:
+        raise UsageError("published JSON does not match the validated report")
+    result = {"sha256": digests, "json": json_path.relative_to(repo).as_posix(), "html": html_path.relative_to(repo).as_posix(),
               "levels": engine.levels(report), "coverage": engine.coverage(report), "previous": None}
     if prev:
         cmp = engine.compare(prev[1], report)
@@ -1421,7 +1592,11 @@ def repeat(reports: list[dict]) -> dict:
         statuses = [engine.display_status(c) if c else None for c in recs]
         changed = len(set(statuses)) > 1 or len({frozenset(engine.fingerprints(c)) for c in recs}) > 1
         if by in ("script", "tool"):
-            if changed or len({c and c.get("summary") for c in recs}) > 1:
+            # Translated summaries are not comparable across languages.
+            summaries = {}
+            for report, row in zip(reports, recs):
+                summaries.setdefault(report.get("language"), set()).add(row and row.get("summary"))
+            if changed or any(len(values) > 1 for values in summaries.values()):
                 deterministic.append({"check_id": cid, "statuses": statuses})
         elif changed:
             judged.append({"check_id": cid, "decided_by": by, "statuses": statuses})
@@ -1559,7 +1734,7 @@ def strict_errors(repo: Path, report: dict, scan_data: dict, receipts: list) -> 
     if len(scanned) != len(fixed) or any(not isinstance(row.get("check_id"), str) for row in scanned) or {
             row["check_id"] for row in scanned} != fixed:
         return ["scan does not cover the current script and tool checks"]
-    baseline, errors, _ = assemble(scan_data, [])
+    baseline, errors, _ = assemble(scan_data, [], report["language"])
     if errors:
         return ["invalid scan records"]
     source = {r["check_id"]: r for r in baseline["checks"]}
@@ -1567,7 +1742,7 @@ def strict_errors(repo: Path, report: dict, scan_data: dict, receipts: list) -> 
     for rec in report["checks"]:
         cid = rec["check_id"]
         check = catalog[cid]
-        if any(rec[k] != check[k] for k in ("dimension", "severity", "title", "evidence_type")):
+        if any(rec[k] != source[cid][k] for k in ("dimension", "severity", "title", "evidence_type")):
             errors.append(f"{cid}: catalog metadata mismatch")
         if cid in fixed and rec != source[cid]:
             errors.append(f"{cid}: differs from scan")
@@ -1596,16 +1771,24 @@ def strict_errors(repo: Path, report: dict, scan_data: dict, receipts: list) -> 
 
 # --- command line -------------------------------------------------------------------------------------------
 
+def analyzer_options(parser):
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--no-tools", action="store_true", help="skip all analyzer probes and scans")
+    group.add_argument("--tool", action="append", choices=tuple(load_catalog()["analyzers"]),
+                       help="allow only this analyzer (repeat for each approved tool)")
+
+
 def main(argv: Optional[list] = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="review.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="cmd", metavar="{catalog,tools,commands,run,scan,assemble,publish,repeat}")
+    sub = ap.add_subparsers(dest="cmd", metavar="{catalog,tools,commands,run,scan,inspect,assemble,publish,repeat}")
     sub.required = True
     p = sub.add_parser("catalog")
     p.add_argument("--json", action="store_true")
-    p = sub.add_parser("tools")
+    p = sub.add_parser("tools", allow_abbrev=False)
+    analyzer_options(p)
     p.add_argument("--json", action="store_true")
     p = sub.add_parser("commands")
     p.add_argument("repo")
@@ -1616,19 +1799,26 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--other", action="store_true", help="a command the user named themself, not one `commands` lists")
     p.add_argument("--receipt", help="save a local command receipt outside the repository")
     p.add_argument("--kind", choices=("test", "build", "bench"))
-    p = sub.add_parser("scan")
+    p = sub.add_parser("scan", allow_abbrev=False)
     p.add_argument("--strict", action="store_true", help="bind to HEAD, the index and tracked working bytes")
     p.add_argument("repo")
     p.add_argument("-o", "--output", required=True)
     p.add_argument("--language", default="en")
     p.add_argument("--profile", choices=tuple(PROFILE_REASONS), default="generic", help="application review context")
-    p.add_argument("--no-tools", action="store_true", help="do not look for analyzers (tests)")
+    analyzer_options(p)
+    p = sub.add_parser("inspect", allow_abbrev=False)
+    p.add_argument("repo")
+    p.add_argument("--scan", required=True, help="strict local scan")
+    p.add_argument("--path", help="exact tracked path, omit for a page of file names")
+    p.add_argument("--start", type=int, default=1)
+    p.add_argument("--count", type=int, default=40)
     p = sub.add_parser("assemble")
     p.add_argument("scan")
     p.add_argument("--agent", help="the agent's records: {\"checks\": [...]} or a list")
     p.add_argument("--language")
     p.add_argument("-o", "--output", required=True)
     p = sub.add_parser("publish")
+    p.add_argument("--json", action="store_true", help="return verified strict output paths and SHA-256 digests")
     p.add_argument("report")
     p.add_argument("--repo", required=True)
     p.add_argument("--no-previous", action="store_true")
@@ -1663,12 +1853,14 @@ def main(argv: Optional[list] = None) -> int:
                 print(f"{len(cat['checks'])} check(s) · {len(errs)} error(s)")
             return 1 if errs else 0
         if a.cmd == "tools":
-            tools = detect_tools(load_catalog())
+            tools = detect_tools(load_catalog(), () if a.no_tools else a.tool or DEFAULT_TOOLS)
             if a.json:
                 print(json.dumps(tools, ensure_ascii=False, indent=2))
             else:
                 for n, t in tools.items():
-                    state = f"{t['version']} ({t['path']})" if t["installed"] else f"not installed — {t['install']}"
+                    state = "skipped"
+                    if t["installed"] is not None:
+                        state = f"{t['version']} ({t['path']})" if t["installed"] else f"not installed — {t['install']}"
                     print(f"{n} [{t['purpose']}]: {state}")
             return 0
         if a.cmd == "commands":
@@ -1693,7 +1885,7 @@ def main(argv: Optional[list] = None) -> int:
             return 0
         if a.cmd == "scan":
             repo = repo_root(a.repo)
-            data = scan(repo, a.language, not a.no_tools, strict=a.strict, profile=a.profile)
+            data = scan(repo, a.language, not a.no_tools, strict=a.strict, profile=a.profile, selected=a.tool or DEFAULT_TOOLS)
             out = Path(a.output).resolve()
             if out == repo or repo in out.parents:
                 raise UsageError("write the scan outside the repository (the review changes nothing in it but "
@@ -1707,10 +1899,14 @@ def main(argv: Optional[list] = None) -> int:
             print(f"wrote {a.output}: {len(data['checks'])} scanned check(s) "
                   + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
             for n, t in data["tools"].items():
-                state = "skipped" if a.no_tools else t.get("version") if t["installed"] else "not installed"
+                state = "skipped" if t["installed"] is None else t.get("version") if t["installed"] else "not installed"
                 print(f"  {n}: {state}")
             if data["dirty"]:
                 print(f"note: {len(data['dirty'])} tracked file(s) differ from the commit; the scan read the working tree")
+            return 0
+        if a.cmd == "inspect":
+            view = inspect_source(repo_root(a.repo), engine.load_json(a.scan), a.path, a.start, a.count)
+            print(json.dumps(view, ensure_ascii=False))
             return 0
         if a.cmd == "assemble":
             scan_data = engine.load_json(a.scan)
@@ -1743,10 +1939,18 @@ def main(argv: Optional[list] = None) -> int:
                     for error in errors:
                         print(f"error: {error}")
                     return 1
-                print("Evidence matched local checkout and records. Publisher identity is unverified.")
+                if not a.json:
+                    print("Evidence matched local checkout and records. Publisher identity is unverified.")
+            elif a.json:
+                raise UsageError("machine-readable publication requires a strict scan")
             else:
                 print("Offline publication: evidence provenance unverified.")
             res = publish(a.report, root, not a.no_previous, report=report)
+            if a.json:
+                for key in ("json", "html"):
+                    res[key] = (root / res[key]).as_posix()
+                print(json.dumps(res, ensure_ascii=False))
+                return 0
             print(f"wrote {(root / res['json']).as_posix()}\nwrote {(root / res['html']).as_posix()}")
             for dim, lv in res["levels"].items():
                 print(f"  {dim}: {lv} · {engine.fraction(res['coverage'][dim])}")
@@ -1782,8 +1986,8 @@ def main(argv: Optional[list] = None) -> int:
             print(f"error: {engine.format_error(e.path, err)}", file=sys.stderr)
         print(f"{e.path}: invalid report ({len(e.errors)} error(s))", file=sys.stderr)
         return 1
-    except (UsageError, engine.UsageError) as e:
-        print(f"error: {e}", file=sys.stderr)
+    except (UsageError, engine.UsageError, OSError) as e:
+        print(f"error: {mask(str(e))}", file=sys.stderr)
         return 2
     return 2
 

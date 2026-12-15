@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "hga app-review report",
-  "description": "One /hga:app-review report: a header and one record per check. Experimental in its first release: `schema` is the version, raised on any incompatible change. Keys and check IDs are English and stable; the texts (title, summary, reason, fix) are in the header's `language`. Rules beyond this structure, enforced by `app_review.py validate`: an `ok` or `failed` record has at least one evidence item; a `not_assessed` record has a `reason`; a `failed` record has a `fix`; `check_id` is unique; no string looks like a credential. There is no overall score.",
+  "description": "One /hga:app-review report: a header and one record per check. Experimental in its first release: `schema` is the version, raised on any incompatible change. Keys and check IDs are English and stable; English and Hungarian localize catalog titles and generated guidance. Evidence, tool diagnostics and supplied text retain their original language. Other languages use the English catalog. Rules beyond this structure, enforced by `app_review.py validate`: an `ok` or `failed` record has at least one evidence item; a `not_assessed` record has a `reason`; a `failed` record has a `fix`; `check_id` is unique; no string looks like a credential. There is no overall score.",
   "type": "object",
   "required": ["schema", "skill_version", "commit", "date", "repository", "language", "checks"],
   "additionalProperties": false,

@@ -88,14 +88,13 @@ for this skill: it needs no configuration and no knowledge base.
    `git -C <path> rev-parse --show-toplevel` (not a git checkout → stop and say so) and `git -C <repo> rev-parse
    HEAD`. Note `git -C <repo> status --porcelain` as the **before-state** for step 9. Language: `--language`, or the
    language the user writes in (`en` and `hu` have a translated report interface; other languages fall back to an
-   English interface, with your texts in that language). The catalog's titles stay English: they are the stable
-   question of each `check_id`.
+   English interface, with your texts in that language). English and Hungarian titles share the same stable `check_id`.
    Use the requested `--profile` (`cli`, `library`, `web-service`, `mobile`). Default to `generic` without guessing.
    Keep the same profile for repeat runs. Report a profile switch alongside any comparison. A changed
    status across profiles cannot by itself establish a fix or regression.
 2. **Scan.** Use `REV scan <repo> --strict --no-tools -o W/scan.json --language <lang> --profile <profile>`
-   for the local static pass. Omit `--no-tools` when the user has selected the installed analyzers after
-   reviewing their network use. Distinguish skipped tools from missing tools. The scan decides the catalog's `script` checks from the
+   for the local static pass. After reviewing network use, replace `--no-tools` with one `--tool NAME` per approved
+   analyzer. Use the same selection for `REV tools` version probes. Distinguish skipped tools from missing tools. The scan decides the catalog's `script` checks from the
    tracked files and the git history, and the `tool` checks with the installed analyzers; its output lists which
    analyzers it found, with their versions. Tell the user which analyzers were missing and how to install them
    (from the records' reasons) — do not install them. If it notes that tracked files differ from the commit, say
@@ -214,7 +213,8 @@ The recent-activity check ignores the review date for matching. File absence che
 A different location or excerpt can split a finding. A combined excerpt represents one item.
 Use one item per finding where possible. Inspect the evidence before claiming that a root cause was fixed.
 
-If the same check reports A and B, then B and C, the comparison shows A fixed, B recurring and C new.
+With matching strict checkout hashes, distinguish reassessment from changed evidence. Neither proves a code fix.
+Across different checkouts, if the same check reports A and B, then B and C, the comparison shows A fixed, B recurring and C new.
 A missing, skipped, excluded or informational check leaves its old findings **no longer assessed**.
 So does a change of profile. When the current failed check reaches the scanner's 20-item evidence cap,
 missing findings also stay unconfirmed. The JSON `unchanged` list retains checks with identical failed

@@ -24,6 +24,9 @@ Installed it under the old name, `hgahub/claude-plugins`? It keeps updating: Git
 
 ### Codex
 
+For just the review workflow, see the [standalone HGA App Review Desktop test package](docs/app-review-desktop.md)
+and its [privacy policy](docs/hga-app-review-privacy.md). Directory submission is pending.
+
 The planning chain (`hga:init`, `hga:knowledge`, `hga:intent`, `hga:new-issue`, `hga:triage` A–C) and
 `hga:app-review` install into the Codex CLI from the same repository and branch:
 
