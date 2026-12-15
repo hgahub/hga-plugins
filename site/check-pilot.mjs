@@ -6,10 +6,14 @@ import { createHash } from "node:crypto";
 const site = new URL("./", import.meta.url);
 const assets = new URL("public/", site);
 const publicConfig = JSON.parse(readFileSync(new URL("wrangler.jsonc", site), "utf8"));
-const origin = "https://hga-app-reviews.hga-posta.workers.dev";
+const targets = new Map([
+  ["--live", "https://hga-app-reviews.hga-posta.workers.dev"],
+  ["--domain", "https://hga.duumbi.dev"],
+]);
 const files = ["app.mjs", "disclosure.mjs", "index.html", "style.css"];
-const live = process.argv[2] === "--live";
-assert.deepEqual(process.argv.slice(2), live ? ["--live"] : [], "Usage: node site/check-pilot.mjs [--live]");
+const origin = targets.get(process.argv[2]);
+assert.ok(process.argv.length === 2 || (origin && process.argv.length === 3),
+  "Usage: node site/check-pilot.mjs [--live | --domain]");
 
 assert.equal(publicConfig.name, "hga-app-reviews");
 assert.equal(publicConfig.assets.directory, "./public");
@@ -33,7 +37,7 @@ const sha = (data) => createHash("sha256").update(data).digest("hex");
 for (const file of files) {
   const expected = sha(readFileSync(new URL(file, assets)));
   console.log(expected, file);
-  if (!live) continue;
+  if (!origin) continue;
   const url = new URL(file === "index.html" ? "/" : file, origin);
   const response = await fetch(url, { redirect: "error", cache: "no-store", signal: AbortSignal.timeout(15000) });
   assert.equal(response.status, 200, url.href);
@@ -48,4 +52,4 @@ for (const file of files) {
     process.exitCode = 1;
   }
 }
-if (live && !process.exitCode) console.log("The pilot matches the local assets and headers.");
+if (origin && !process.exitCode) console.log(origin, "matches the local assets and headers.");

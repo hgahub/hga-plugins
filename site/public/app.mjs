@@ -149,7 +149,34 @@ $("survey").onchange = (event) => {
 };
 $("survey").onsubmit = (event) => event.preventDefault();
 
+const zip = $("zip-file");
+const result = $("zip-result");
+zip.onchange = async () => {
+  const file = zip.files[0];
+  result.textContent = "";
+  if (!file) return;
+  if (file.size > 5_000_000) {
+    result.textContent = "File too large. Choose the standalone Desktop ZIP.";
+    return;
+  }
+  result.textContent = "Checking SHA-256…";
+  let message;
+  try {
+    const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
+    const hash = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+    message = hash === $("zip-sha").textContent
+      ? "Matches the reviewed Desktop 1.0.2 ZIP."
+      : "Checksum mismatch. Do not install this file as Desktop 1.0.2.";
+  } catch {
+    message = "Could not verify the file. Check its SHA-256 manually before installing.";
+  }
+  if (file === zip.files[0] && location.hash === "#install") result.textContent = message;
+};
+
 function route() {
+  zip.value = "";
+  result.textContent = "";
+  $("zip-check").open = false;
   $("survey").reset();
   updateReply();
   const hash = location.hash;

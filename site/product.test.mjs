@@ -56,3 +56,16 @@ test("reject malformed replies and private extras without echoing them or printi
     assert.equal(run.stderr.trim(), "Invalid response on line 2.");
   }
 });
+
+test("Desktop has independent version, digest, privacy and installation guidance", () => {
+  const name = "HGA-App-Review-1.0.2.zip";
+  const digest = "62182cb7175051da05d7a9394001735092513b2d29a5dac3515d83c43467bd6f";
+  const install = html.match(/<section id="install"[^>]*>([\s\S]*?)<\/section>/)[1];
+  assert.ok(install.includes(name));
+  assert.ok(install.includes(`id="zip-sha">${digest}</code>`));
+  assert.match(install, /https:\/\/github\.com\/hgahub\/hga-plugins\/releases"/);
+  assert.ok(install.includes("docs/app-review-desktop.md#clean-installation-test"));
+  assert.ok(install.includes("docs/hga-app-review-privacy.md"));
+  assert.ok(install.includes("OpenAI Plugin Directory"));
+  assert.ok(readFileSync(new URL("./public/_headers", import.meta.url), "utf8").includes("connect-src 'none'"));
+});

@@ -4,7 +4,7 @@ This pilot turns a local HGA schema 1 JSON report into a limited disclosure. The
 
 ## Reader and developer paths
 
-Open `#example` for Tiny App, `#limits` for what the report can establish, and `#install` for the two CLI paths. The resources on the home page cover the issue workflow. The [follow-up draft](follow-up.md) stays outside the public asset set.
+Open `#example` for Tiny App, `#limits` for what the report can establish, and `#install` for the two CLI paths and the standalone Desktop ZIP. The resources on the home page cover the issue workflow. The [follow-up draft](follow-up.md) stays outside the public asset set.
 
 On 2026-12-14 the [video](https://youtu.be/PjG8Qn52Rk0) resolved to YouTube and its oEmbed title matched the demo. [Substack](https://gbor517420.substack.com/p/from-idea-to-reviewed-pull-request) and [X](https://x.com/GHeizer18469) returned the expected article and profile titles. The [Medium walkthrough](https://medium.com/@hga.posta/how-i-make-claude-code-show-what-it-checked-20e4121392dd) matched its title and author in the web reader. A direct scripted request received a 403 challenge. Recheck all four manually before promotion. The page loads no external embeds.
 
@@ -71,13 +71,39 @@ The check verifies the public file list, prints SHA-256 hashes, runs both test s
 
 1. Select the reviewed main commit in a clean checkout. Record its full SHA and the previous known-good pilot SHA. Verify the Site preflight result for that commit and complete the browser checks above. If you add a public file, review the allowlist in `check-pilot.mjs` as part of the change.
 2. With the intended Cloudflare account and an approved release, deploy only the static Worker. The registry has a separate [maintainer review requirement](registry/README.md). Never substitute its config here.
-3. Record the deployment version, run the read-only check below and repeat the browser checks on the live pilot. The command compares all four served files and the global headers in `public/_headers` against the checkout. The endpoint is fixed in the script. A mismatch before deployment is expected when the checkout differs from the live release.
+3. Record the deployment version, run the read-only check below and repeat the browser checks on the live pilot. The command compares all four served files and the global headers in `public/_headers` against the checkout. The script accepts only the fixed pilot and custom-domain targets. A mismatch before deployment is expected when the checkout differs from the live release.
 4. To roll back, redeploy the last known-good static revision and verify it against its own asset files. Keep this verification script available for older revisions. Check link compatibility before rollback, since a v1 reader cannot open v2 links.
 
 ```sh
 wrangler deploy --config site/wrangler.jsonc
 node site/check-pilot.mjs --live
 ```
+
+### Standalone download and custom domain
+
+Before promoting the site, confirm that GitHub Releases offers the named Desktop ZIP and its
+sidecar. Compare the SHA-256 with the value pinned on the installation page. Check the reviewed ZIP
+locally with `node site/product.browser.mjs /path/to/playwright-core/index.mjs /path/to/HGA-App-Review-1.0.2.zip`.
+The optional last argument tests a positive match. The default browser check tests mismatches, the
+size limit, navigation and absence of external requests. The page reads at most 5 MB locally,
+never extracts the ZIP and resets the selection on navigation. A matching hash cannot authenticate
+a compromised site. Review the pinned value and version together when changing releases.
+
+For [#202](https://github.com/hgahub/hga-plugins/issues/202), keep the existing Worker URL for
+old fragment links. Use [Pages custom subdomains](https://developers.cloudflare.com/pages/configuration/custom-domains/#add-a-custom-subdomain)
+for the proposed `hga.duumbi.dev` hostname while Azure DNS remains authoritative.
+
+1. With operator approval, deploy the **same reviewed** `site/public` directory to a static Pages
+   project with no Functions, registry binding or private data. Check its assigned Pages hostname,
+   file hashes and headers. Keep the application and staging Workers separate.
+2. Associate the exact custom hostname in Pages first. Confirm the Azure zone still has no conflicting
+   record, then review the infrastructure preview for one CNAME from `hga` to the actual assigned
+   Pages hostname. Stop if anything else changes. Leave the zone nameservers and apex alone.
+3. After the approved DNS change and certificate activation, run `node site/check-pilot.mjs --domain`.
+   Confirm mobile and desktop behavior, opt-in reset and both v1 and v2 synthetic links on both hosts.
+   Never send real review fragments to the terminal or logs. Keep the browser-only sharing policy.
+4. For a content rollback restore the previous approved assets on both surfaces. If abandoning the
+   domain, remove only the new CNAME and wait for its TTL before detaching the hostname in Pages.
 
 ### When to add hosted staging
 

@@ -497,6 +497,14 @@ small {
   display: block;
   margin-bottom: 6px;
 }
+#zip-sha {
+  display: block;
+  margin: 4px 0 16px;
+  overflow-wrap: anywhere;
+}
+#zip-result {
+  font-weight: 600;
+}
 .page pre {
   padding: 0 18px 16px;
   background: var(--ink);
