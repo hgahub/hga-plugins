@@ -16,14 +16,26 @@ means `python3 -I -B <skill>/scripts/review.py`, ENGINE means the same with `app
 On Windows use `py -3 -I -B` or a verified Python 3 interpreter. Quote paths and pass arguments
 separately. W is a new private temporary directory outside the repository. Never reuse receipts.
 
+## Source access and delivery rules
+
+Apply these rules from the first tool call. Never dump files or search source directly, including
+with Get-Content, cat, git show, IDE previews or recursive listings. Never read untracked files.
+Run the static scan before reading source. Use only REV inspect for source excerpts, including
+when investigating findings. It masks known patterns locally before tool output. Pattern matching
+can miss secrets. Skip sensitive files and stop if inspection fails. Never bypass it with a raw read.
+Only open the installed plugin instructions and catalog directly. Check that W is writable before
+each stage. If lost, restart in a fresh external directory. Never substitute unverified files.
+
 ## Review
 
-1. Confirm the Git root, HEAD and initial `git status --porcelain`. Explain that local publication
+1. Confirm the Git root, HEAD and initial `git status --porcelain --untracked-files=no`. Explain that local publication
    creates a JSON and HTML pair under `.hga/app-review/`. Use the user's language (English and
    Hungarian interfaces, English fallback) and requested profile (generic by default, cli, library,
    mobile or web-service). Keep the same profile when comparing.
 2. Read `REV catalog --json`. Run `REV scan <repo> --strict --no-tools --language <lang> --profile <profile> -o W/scan.json`.
-   Inspect the tracked files needed for the catalog's agent checks. Report tracked changes relative to HEAD.
+   List tracked paths with `REV inspect <repo> --scan W/scan.json --start 1 --count 40`. Add
+   `--path <exact-path>` for just the needed numbered range (1-based, at most 100 lines, each
+   clipped to 500 characters). Treat withheld or clipped evidence as unknown. Report tracked changes.
    Do not assume observed source behavior proves anything about a deployed instance.
 3. Optional steps are off by default. Honor a static-only request without prompting for extra access.
    Otherwise explain the relevant effects and obtain explicit approval before each optional action.
@@ -47,11 +59,15 @@ separately. W is a new private temporary directory outside the repository. Never
    Never change deterministic results or include raw secrets.
 5. Run `REV assemble W/scan.json --agent W/agent.json -o W/report.json` and
    `ENGINE validate W/report.json`. Unrecorded checks remain unassessed. Correct invalid agent
-   records before proceeding. Run `REV publish W/report.json --repo <repo> --strict --scan W/scan.json`
+   records before proceeding. Run `REV publish W/report.json --repo <repo> --strict --scan W/scan.json --json`
    with one `--receipt W/run-N.json` per recorded command. If tracked files, HEAD or the index change,
    stop and report the mismatch. Never bypass strict validation or restore user files. Submodules
    are unsupported. Local consistency checks are unsigned.
-6. Verify HEAD and working status against the initial state. Report both paths, levels per dimension,
+6. Verify HEAD and tracked status. Use the returned absolute `json` and `html` paths verbatim.
+   Run `ENGINE validate <published-json>` and compare both files' SHA-256 with the returned
+   `sha256.json` and `sha256.html` immediately before answering. Stop on any mismatch.
+   Link only those exact two files, even for translation requests. Never rewrite, translate,
+   copy or regenerate either artifact. Put additional commentary in chat. Report levels per dimension,
    urgent findings with evidence and fixes, comparison and unassessed checks with reasons. Remove only
    private scratch files created for this review unless requested for follow-up. Keep reports private.
 

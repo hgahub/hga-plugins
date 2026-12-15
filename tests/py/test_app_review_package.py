@@ -91,9 +91,16 @@ def test_installed_strict_workflow(desktop, tmp_path, monkeypatch):
     data = json.loads(report.read_bytes())
     assert data["skill_version"] == json.loads((ROOT / "distribution/app-review/plugin.json").read_bytes())["version"]
     assert data["language"] == "hu" and len(data["checks"]) == len(json.loads(desktop("catalog", "--json"))["checks"])
-    desktop("publish", report, "--repo", repo, "--strict", "--scan", scan)
+    desktop("publish", report, "--repo", repo, "--json", expected=2)
+    result = json.loads(desktop("publish", report, "--repo", repo, "--strict", "--scan", scan, "--json"))
     published, = (repo / ".hga/app-review").glob("*.json")
-    assert "<html" in published.with_suffix(".html").read_text(encoding="utf-8")
+    for ext in ("json", "html"):
+        path = published.with_suffix("." + ext)
+        assert Path(result[ext]) == path.resolve()
+        assert result["sha256"][ext] == hashlib.sha256(path.read_bytes()).hexdigest()
+    desktop("validate", result["json"], script="app_review.py")
+    html = published.with_suffix(".html").read_text(encoding="utf-8")
+    assert html.count("<select ") == 3 and html.count("<details ") == len(data["checks"])
     comparison = json.loads(desktop("compare", report, published, "--json", script="app_review.py"))
     assert not comparison["new"] and not comparison["fixed"]
     assert not run("git", "-C", repo, "status", "--porcelain", "--untracked-files=no")

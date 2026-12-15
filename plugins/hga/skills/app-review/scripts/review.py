@@ -5,6 +5,7 @@
     python3 review.py commands <repo> [--json]
     python3 review.py run      <repo> [--timeout S] [--other] [--receipt FILE] [--kind test|build|bench] -- <command…>
     python3 review.py scan     <repo> -o <scan.json> [--language en] [--profile PROFILE] [--no-tools | --tool NAME ...] [--strict]
+    python3 review.py inspect  <repo> --scan <scan.json> [--path PATH] [--start N] [--count N]
     python3 review.py assemble <scan.json> [--agent <agent.json>] [--language en] -o <report.json>
     python3 review.py publish  <report.json> --repo <repo> [--no-previous] [--strict --scan FILE [--receipt FILE]…]
     python3 review.py repeat   <report.json> <report.json> [<report.json>…] [--json]
@@ -1296,6 +1297,36 @@ def run_command(repo: Path, words: list[str], timeout: int, other: bool = False)
             "duration_s": round(time.monotonic() - start, 1), "output": mask(tail)}
 
 
+def inspect_source(repo: Path, scan_data: dict, rel: Optional[str], start: int, count: int) -> dict:
+    """Expose a bounded, masked view of the strict checkout. Never print raw input on errors."""
+    if start < 1 or not 1 <= count <= 100:
+        raise UsageError("use a positive start and a count from 1 to 100")
+    digest = scan_data.get("header", {}).get("checkout_sha256")
+    if not digest or digest != snapshot(repo) or scan_data.get("root") != str(repo):
+        raise UsageError("need a strict scan of the current checkout")
+    files = tracked(repo)
+    offset = start - 1
+    if rel is None:
+        return {"total": len(files), "files": mask_all(files[offset:offset + count])}
+    if rel not in files or mask(rel) != rel or (repo / rel).resolve() != repo / rel:
+        raise UsageError("expected an ordinary tracked path from the scan")
+    text = read_text(repo, rel)
+    if text is None or "PRIVATE KEY-----" in text:
+        raise UsageError("unavailable, binary, oversized or private key file")
+    # Mask before truncating. Withhold entire matching lines, including quoted assignments.
+    lines = text.splitlines()
+    result = []
+    for line in lines[offset:offset + count]:
+        sensitive = any(rx.search(line) for _, rx in engine.SECRET_PATTERNS)
+        if sensitive or re.search(r"""(?i)\b(password|passwd|pwd|secret|api[_-]?key|token)\b['"]?\s*[:=]""", line):
+            result.append("[masked]")
+        else:
+            result.append(line[:500])
+    if snapshot(repo) != digest:
+        raise UsageError("checkout changed during inspection")
+    return {"path": rel, "start": start, "total": len(lines), "lines": result}
+
+
 # --- assembling and publishing ------------------------------------------------------------------------------
 
 DEFAULT_REASON = {
@@ -1395,6 +1426,8 @@ def publish(report_path: str, repo: Path, use_previous: bool = True, *, report: 
     if report is None:
         report = engine.load_report(report_path)
     folder = repo / OUT_DIR
+    if folder.resolve() != folder:
+        raise UsageError("report folder must not be redirected")
     stem = f"{report['date'][:10]}-{report['commit'][:7]}"
     n, name = 1, stem
     while (folder / f"{name}.json").exists() or (folder / f"{name}.html").exists():
@@ -1403,11 +1436,19 @@ def publish(report_path: str, repo: Path, use_previous: bool = True, *, report: 
     prev = previous_report(folder, report["repository"], set()) if use_previous and folder.is_dir() else None
     folder.mkdir(parents=True, exist_ok=True)
     json_path, html_path = folder / f"{name}.json", folder / f"{name}.html"
-    with open(json_path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
-    with open(html_path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(engine.render(report, prev[1] if prev else None))
-    result = {"json": json_path.relative_to(repo).as_posix(), "html": html_path.relative_to(repo).as_posix(),
+    rendered = engine.render(report, prev[1] if prev else None)
+    digests = {}
+    for path, content in ((json_path, json.dumps(report, ensure_ascii=False, indent=2) + "\n"),
+                          (html_path, rendered)):
+        data = content.encode("utf-8")
+        with path.open("xb") as fh:
+            fh.write(data)
+        if path.read_bytes() != data:
+            raise UsageError("published bytes differ from the generated report")
+        digests[path.suffix[1:]] = hashlib.sha256(data).hexdigest()
+    if engine.load_report(str(json_path)) != report:
+        raise UsageError("published JSON does not match the validated report")
+    result = {"sha256": digests, "json": json_path.relative_to(repo).as_posix(), "html": html_path.relative_to(repo).as_posix(),
               "levels": engine.levels(report), "coverage": engine.coverage(report), "previous": None}
     if prev:
         cmp = engine.compare(prev[1], report)
@@ -1619,7 +1660,7 @@ def main(argv: Optional[list] = None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(prog="review.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sub = ap.add_subparsers(dest="cmd", metavar="{catalog,tools,commands,run,scan,assemble,publish,repeat}")
+    sub = ap.add_subparsers(dest="cmd", metavar="{catalog,tools,commands,run,scan,inspect,assemble,publish,repeat}")
     sub.required = True
     p = sub.add_parser("catalog")
     p.add_argument("--json", action="store_true")
@@ -1642,12 +1683,19 @@ def main(argv: Optional[list] = None) -> int:
     p.add_argument("--language", default="en")
     p.add_argument("--profile", choices=tuple(PROFILE_REASONS), default="generic", help="application review context")
     analyzer_options(p)
+    p = sub.add_parser("inspect", allow_abbrev=False)
+    p.add_argument("repo")
+    p.add_argument("--scan", required=True, help="strict local scan")
+    p.add_argument("--path", help="exact tracked path, omit for a page of file names")
+    p.add_argument("--start", type=int, default=1)
+    p.add_argument("--count", type=int, default=40)
     p = sub.add_parser("assemble")
     p.add_argument("scan")
     p.add_argument("--agent", help="the agent's records: {\"checks\": [...]} or a list")
     p.add_argument("--language")
     p.add_argument("-o", "--output", required=True)
     p = sub.add_parser("publish")
+    p.add_argument("--json", action="store_true", help="return verified strict output paths and SHA-256 digests")
     p.add_argument("report")
     p.add_argument("--repo", required=True)
     p.add_argument("--no-previous", action="store_true")
@@ -1733,6 +1781,10 @@ def main(argv: Optional[list] = None) -> int:
             if data["dirty"]:
                 print(f"note: {len(data['dirty'])} tracked file(s) differ from the commit; the scan read the working tree")
             return 0
+        if a.cmd == "inspect":
+            view = inspect_source(repo_root(a.repo), engine.load_json(a.scan), a.path, a.start, a.count)
+            print(json.dumps(view, ensure_ascii=False))
+            return 0
         if a.cmd == "assemble":
             scan_data = engine.load_json(a.scan)
             agent: Any = engine.load_json(a.agent) if a.agent else []
@@ -1764,10 +1816,18 @@ def main(argv: Optional[list] = None) -> int:
                     for error in errors:
                         print(f"error: {error}")
                     return 1
-                print("Evidence matched local checkout and records. Publisher identity is unverified.")
+                if not a.json:
+                    print("Evidence matched local checkout and records. Publisher identity is unverified.")
+            elif a.json:
+                raise UsageError("machine-readable publication requires a strict scan")
             else:
                 print("Offline publication: evidence provenance unverified.")
             res = publish(a.report, root, not a.no_previous, report=report)
+            if a.json:
+                for key in ("json", "html"):
+                    res[key] = (root / res[key]).as_posix()
+                print(json.dumps(res, ensure_ascii=False))
+                return 0
             print(f"wrote {(root / res['json']).as_posix()}\nwrote {(root / res['html']).as_posix()}")
             for dim, lv in res["levels"].items():
                 print(f"  {dim}: {lv} · {engine.fraction(res['coverage'][dim])}")
@@ -1803,8 +1863,8 @@ def main(argv: Optional[list] = None) -> int:
             print(f"error: {engine.format_error(e.path, err)}", file=sys.stderr)
         print(f"{e.path}: invalid report ({len(e.errors)} error(s))", file=sys.stderr)
         return 1
-    except (UsageError, engine.UsageError) as e:
-        print(f"error: {e}", file=sys.stderr)
+    except (UsageError, engine.UsageError, OSError) as e:
+        print(f"error: {mask(str(e))}", file=sys.stderr)
         return 2
     return 2
 

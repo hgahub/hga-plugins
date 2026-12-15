@@ -1126,3 +1126,24 @@ def test_only_selected_analyzers_are_probed_and_reported(tmp_path, gitenv, monke
     assert "betterleaks" in rows["security.secrets_in_code"]["reason"]
     assert "gitleaks" not in rows["security.secrets_in_code"]["reason"]
     assert "No analyzer selected" in rows["security.dependency_vulnerabilities"]["reason"]
+
+
+def test_inspect_only_masked_tracked_strict_source(tmp_path, gitenv):
+    name = "példa adatok/minta.txt"
+    repo = make_repo(tmp_path / "Árvíz próba", {name: "first\n" + FAKE_TOKEN + '\n"token": "synthetic123"\nlast'})
+    scan = tmp_path / "scan.json"
+    assert cli("scan", repo, "--strict", "--no-tools", "-o", scan).returncode == 0
+    (repo / "private.txt").write_text(FAKE_TOKEN, encoding="utf-8")
+
+    def inspect(*args, expected=0):
+        proc = cli("inspect", repo, "--scan", scan, *args)
+        assert proc.returncode == expected and FAKE_TOKEN not in proc.stdout + proc.stderr
+        return json.loads(proc.stdout) if not expected else None
+
+    assert inspect()["files"] == [name]
+    assert inspect("--path", name, "--start", 2, "--count", 3)["lines"] == ["[masked]", "[masked]", "last"]
+    for path in ("private.txt", "../scan.json", str(repo / name)):
+        inspect("--path", path, expected=2)
+    inspect("--count", 101, expected=2)
+    (repo / name).write_text("changed", encoding="utf-8")
+    inspect("--path", name, expected=2)
