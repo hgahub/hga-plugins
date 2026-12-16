@@ -13,6 +13,7 @@ export class StagingRegistry extends DurableObject {
     if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(end);
     return handle(request, this.ctx.storage, {
       PUBLICATION_MODE: "maintainer-reviewed-v1",
+      PUBLICATION_INTAKE: "approved-v1",
       PUBLICATION_TRUST: JSON.stringify(trust),
     });
   }

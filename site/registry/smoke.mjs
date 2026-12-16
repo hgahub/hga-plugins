@@ -44,7 +44,7 @@ const opts = {
   modules: true,
   compatibilityDate: config.compatibility_date,
   durableObjects: { [binding.name]: { className: binding.class_name, useSQLite: true } },
-  bindings: { PUBLICATION_MODE: config.vars.PUBLICATION_MODE, PUBLICATION_TRUST: grant },
+  bindings: { ...config.vars, PUBLICATION_TRUST: grant },
 };
 const mf = new Miniflare(opts);
 async function call(path, actor, body, expected = 200) {
@@ -71,10 +71,10 @@ try {
   await directory("", 503);
   const submission = { proof: "p1", consent: true, replaces: null, disclosure: data };
   await call("/submissions", "alice", submission, 503);
-  await mf.setOptions({
-    ...opts,
-    bindings: { ...opts.bindings, PUBLICATION_MODE: "maintainer-reviewed-v1" },
-  });
+  const enabled = { ...opts.bindings, PUBLICATION_MODE: "maintainer-reviewed-v1" };
+  await mf.setOptions({ ...opts, bindings: enabled });
+  await call("/submissions", "alice", submission, 503);
+  await mf.setOptions({ ...opts, bindings: { ...enabled, PUBLICATION_INTAKE: "approved-v1" } });
   await call("/submissions", "bob", submission, 403);
   const { id } = await call("/submissions", "alice", submission);
   const path = "/reports/" + id;
@@ -122,6 +122,10 @@ try {
       prompt.close();
     }
   }
+  const pending = await call("/submissions", "alice", { ...submission, replaces: next.id });
+  await mf.setOptions({ ...opts, bindings: enabled });
+  await call("/reports/" + pending.id + "/approve", "moderator", {}, 503);
+  await call("/reports/" + pending.id + "/reject", "moderator", {});
   await call("/reports/" + other.id + "/withdraw", "alice", {});
   await directory(comparison, 404);
   assert.doesNotMatch(await directory(), /Build 220/);

@@ -6,6 +6,7 @@ const digest = (value) => createHash("sha256").update(value).digest("hex");
 export function session(lifetime = 600000, proofLifetime = 90000) {
   const stage = key(),
     alice = key(),
+    bob = key(),
     moderator = key();
   const start = Date.now() - 1000;
   const end = start + lifetime;
@@ -29,9 +30,17 @@ export function session(lifetime = 600000, proofLifetime = 90000) {
     artifactSha256: "b".repeat(64),
     expiresAt: start + proofLifetime,
   };
-  const trust = {
-    credentials: { alice: digest(alice), moderator: digest(moderator) },
-    proofs: [proof, second],
+  const independent = {
+    ...proof,
+    id: "p3",
+    app: "demo.timer",
+    publisher: "bob",
+    name: "Kitchen Timer",
+    artifactSha256: "c".repeat(64),
   };
-  return { stage, alice, moderator, config: { start, end, digest: digest(stage), trust } };
+  const trust = {
+    credentials: { alice: digest(alice), bob: digest(bob), moderator: digest(moderator) },
+    proofs: [proof, second, independent],
+  };
+  return { stage, alice, bob, moderator, config: { start, end, digest: digest(stage), trust } };
 }
