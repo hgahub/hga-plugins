@@ -39,6 +39,10 @@ try {
     await fit("home");
     await page.locator(".sheet").click();
     await fit("reader");
+    const canonical = page.locator('head link[rel="canonical"]');
+    assert.equal(await canonical.count(), 1);
+    assert.equal(await canonical.getAttribute("href"), "https://hga.duumbi.dev/");
+    assert.equal(new URL(page.url()).origin, origin);
     assert.equal(await page.locator("#appName").innerText(), "Tiny App");
     assert.equal(await page.locator("#topics .row").count(), 12);
     await page.locator('#reader a[href="#limits"]').click();

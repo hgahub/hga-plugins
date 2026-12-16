@@ -89,9 +89,18 @@ size limit, navigation and absence of external requests. The page reads at most 
 never extracts the ZIP and resets the selection on navigation. A matching hash cannot authenticate
 a compromised site. Review the pinned value and version together when changing releases.
 
-For [#202](https://github.com/hgahub/hga-plugins/issues/202), keep the existing Worker URL for
-old fragment links. Use [Pages custom subdomains](https://developers.cloudflare.com/pages/configuration/custom-domains/#add-a-custom-subdomain)
-for the proposed `hga.duumbi.dev` hostname while Azure DNS remains authoritative.
+The [public site](https://hga.duumbi.dev/) uses the `hga-app-reviews` Pages project.
+Azure DNS remains authoritative for `duumbi.dev`. The `hga` CNAME targets
+`hga-app-reviews.pages.dev` with a 300-second TTL. Keep the Worker online for existing
+fragment links. The canonical link identifies the public root. Shared links stay on
+the current origin and keep their fragments in the browser.
+
+For each release, deploy the same reviewed static files to the Worker and the Pages
+production branch. Disable Worker version URLs explicitly with `preview_urls: false`
+in the deployment configuration. Repeat the live and domain checks below.
+
+If rebuilding the [#202](https://github.com/hgahub/hga-plugins/issues/202) binding, follow
+the [Pages custom subdomain procedure](https://developers.cloudflare.com/pages/configuration/custom-domains/#add-a-custom-subdomain).
 
 1. With operator approval, deploy the **same reviewed** `site/public` directory to a static Pages
    project with no Functions, registry binding or private data. Check its assigned Pages hostname,
