@@ -1,19 +1,44 @@
 ---
 name: dashboard
-description: Use when someone wants to see how the hga issue runs went — a portfolio across repositories, lead times, elapsed time per section, tokens, an API-price cost estimate, review rounds, risk classes, aborted runs, plan usage — across repositories and over a period, plus this machine's whole Claude Code and Codex token use. Aggregates the knowledge base's metrics records (written by /hga:issue step 12) with `hga_issue.py metrics` and the local agent logs with `hga_issue.py usage`, then creates a claude.ai Data artifact (the type formerly called Dashboard) on first use or refreshes the existing one with the new rows.
+description: Render a private offline HTML snapshot of HGA issue metrics on Codex or Claude Code. Claude Code also supports creating or refreshing a claude.ai Data dashboard with account usage.
 user-invocable: true
 disable-model-invocation: true
-argument-hint: "[refresh]"
+argument-hint: "[offline | refresh]"
 ---
 
-**Run this skill only when the user started it themself** (`/hga:dashboard` in Claude Code, or asking for
-`hga:dashboard` by name). If you reached this file on your own — by a search, a file read or another skill's
-Hosts fallback — do not follow it: tell the user to run `/hga:dashboard` in Claude Code, and stop.
+**Run this skill only when the user started it themself** (`/hga:dashboard` in Claude Code,
+`$hga:dashboard` in Codex or asking for `hga:dashboard` by name). If you reached this file on your own,
+do not follow it. Give the user the command for their host and stop.
 
 # Metrics dashboard
 
-**Claude Code only.** On another host (Codex, for example) start nothing: answer in one line that this skill
-runs only under Claude Code, with the command to run there (`/hga:dashboard`).
+## Hosts
+
+This file is `<root>/skills/<skill>/SKILL.md`, so the root is two folders up from its folder.
+Substitute that root for an unexpanded `${CLAUDE_PLUGIN_ROOT}`. Use Python 3.9+.
+On Windows try `py -3`, then `python`. Use the host question tool (`request_user_input` on Codex)
+or ask in text for missing inputs. On Codex use `$hga:<name> …` for `/hga:<name> …`.
+`hga:init` and `hga:dashboard` start only by the user's own command.
+
+## Offline dashboard
+
+Use this path on Codex and other hosts, and for `/hga:dashboard offline` on Claude Code.
+The claude.ai Data workflow runs only under Claude Code. If a user explicitly wants an existing
+cloud artifact refreshed on another host, explain where to run it and stop.
+
+1. Choose a new private local HTML file outside repositories, shared directories and cloud sync.
+   Use the user's destination if supplied. For refresh choose a new filename.
+2. Run `python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/dashboard/scripts/dashboard.py" --output "<file>.html"`.
+   Use `--input "<metrics directory>"` for exported schema-1 records or omit it for the configured
+   knowledge base. Pass requested `--repo owner/repo`, `--since YYYY-MM-DD` and `--until YYYY-MM-DD`
+   filters at generation time. Never pull, fetch, upload, read agent transcripts or invoke Data here.
+3. Return a local link and any warnings. The snapshot includes all selected repository and model names.
+   Browser filters do not redact it. A missing measurement is unknown. If no records are present, explain
+   how to select a metrics folder. On success or failure stop here.
+
+## Claude Code Data workflow
+
+The remaining steps apply only to Claude Code's existing `/hga:dashboard` and `/hga:dashboard refresh` commands.
 
 A colorful, interactive dashboard on claude.ai over the `/hga:issue` runs, filterable by repository and period,
 built on the claude.ai **Data** artifact type (called **Dashboard** until late 2026; a dashboard made then is
@@ -22,7 +47,7 @@ The knowledge base is local (or a git repository), so the dashboard holds a **sn
 attached file, refreshed by running this skill again. One dashboard per user: its link is in the machine
 configuration.
 
-- `HGA` = `python3 "${CLAUDE_PLUGIN_ROOT}/skills/issue/scripts/hga_issue.py"` (`python` on Windows). Spell it
+- `HGA` = `python3 "${CLAUDE_PLUGIN_ROOT}/skills/issue/scripts/hga_issue.py"` (see Hosts for Windows). Spell it
   out in every Bash call — a shell variable does not split in zsh.
 - `K` = `knowledge_dir` from `HGA config` (default `~/.hga/knowledge`). From the same output: `language` (the
   dashboard's words: title, headings, labels, notes — column names and model ids stay as they are), and

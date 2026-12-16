@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-@HASH@'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HGA · Developer metrics</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172e38;--muted:#546974;--line:#dce4e5;--teal:#08796d;--blue:#5064ad;--paper:#f5f7f7}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#102d38;color:white}
+main,header>div{max-width:1180px;margin:auto;padding:0 28px}
+header>div,.row,.tools,.strip,.legend,.barlabel{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header>div{min-height:64px;padding-block:12px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;font-size:16px}
+.brand b{letter-spacing:.04em}
+.brand span{border-left:1px solid #536a74;padding-left:14px;margin-left:4px;font-size:14px;color:#cbdcde;font-weight:500}
+.local{display:flex;gap:7px;align-items:center;font-size:13px;color:#a6e9d8}
+main{padding-block:30px}
+h1,h2,p{margin:0}
+h1{font-size:30px;letter-spacing:-.04em;line-height:1.28}
+h2{font-size:17px;letter-spacing:-.02em;margin-bottom:4px}
+small,.note,#period,footer,summary{font-size:13px;color:var(--muted)}
+#period{margin-top:5px}
+.tools{justify-content:flex-start;max-width:100%}
+select,button{font:inherit;font-weight:550;color:inherit;background:white;cursor:pointer}
+select,.strip{border:1px solid #cbd6d9;border-radius:9px;padding:0 12px;height:40px;max-width:100%}
+select{max-width:min(265px,100%)}
+.strip{padding:3px;background:#e8eded;gap:1px;height:auto}
+button{background:none;border:0;padding:6px 12px;border-radius:6px;font-size:13px}
+button:hover{color:var(--teal);background:#f9fbfb}
+button[aria-pressed=true]{background:white;color:#085e56;box-shadow:0 1px 3px #1834392e}
+:focus-visible{outline:3px solid #0074ba;outline-offset:3px}
+#tiles,.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:18px}
+#tiles{margin-top:26px}
+.grid{grid-template-columns:1.24fr 1fr}
+section,article,details{min-width:0;background:#fff;border:1px solid var(--line);border-radius:14px;padding:21px 23px}
+article{padding:18px 20px}
+article strong{display:block;font-size:31px;letter-spacing:-.04em;line-height:1.22;margin:9px 0 6px}
+article:first-child{background:#133d46;color:white;border-color:#133d46}
+article:first-child small{color:#c3e6e2}
+.label{font-weight:550;display:flex;align-items:center;gap:8px}
+.label:before{content:"";width:9px;height:9px;border-radius:3px;background:var(--accent)}
+#hist{display:flex;align-items:flex-end;gap:4%;height:150px;margin:17px 0 28px;border-bottom:1px solid var(--line);background:repeating-linear-gradient(0deg,#edf2f2 0 1px,transparent 1px 25%)}
+.bin{position:relative;flex:1;background:#249688;border-radius:6px 6px 0 0;text-align:center}
+.bin b,.bin span{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;font-size:12px}
+.bin b{bottom:calc(100% + 4px)}
+.bin span{top:calc(100% + 6px);color:var(--muted)}
+.note{margin-top:14px}
+.legend{gap:4px 14px;justify-content:flex-start;font-size:13px}
+.track{height:8px;border-radius:5px;background:#edf2f2;overflow:hidden;display:flex}
+.track i{background:var(--teal)}
+#status .track{height:15px;margin:18px 0 12px}
+.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px}
+.stats{border-top:1px solid #e6ebed;margin-top:16px;padding-top:10px}
+.stats .row{padding-block:4px;gap:3px 10px}
+.stats b,.barlabel b{font-weight:600}
+.barlabel{font-size:13px;margin:12px 0 5px;overflow-wrap:anywhere;gap:3px 10px}
+#effort .track i{background:var(--blue)}
+#models .barlabel span{font:13px ui-monospace,monospace}
+#coverage,details{margin-top:18px}
+#coverage .stats{display:grid;grid-template-columns:1fr 1fr;gap:0 36px}
+summary{cursor:pointer;font-weight:600;color:var(--ink)}
+details p{max-width:86ch;margin-top:10px;color:var(--muted)}
+footer{margin-top:18px}
+.warning{margin-top:16px;background:#fff6df;border-left:3px solid #d99025;padding:10px 14px}
+[hidden]{display:none!important}
+#empty{margin-top:22px}
+@media(max-width:900px){#tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.grid,#coverage .stats{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){main,header>div{padding-inline:14px}main{padding-block:20px}.brand span{display:none}
+#tiles,.grid{gap:10px;margin-top:14px}section,article,details{padding:15px}article{padding:12px}
+article strong{font-size:24px}.label{font-size:13px}.label:before{display:none}h1{font-size:26px}
+.bin span{font-size:10px}#hist{gap:2%}.stats .row{font-size:13px}.tools{width:100%}select{width:100%;max-width:none}}
+@media(max-width:360px){#tiles{grid-template-columns:1fr}.bin span{font-size:9px}}
+</style>
+</head>
+<body>
+<header><div>
+  <div class="brand"><svg width="29" height="29" viewBox="0 0 32 32" aria-hidden="true">
+    <path d="M3 25V14l6-4v15zm10 0V7l6-4v22zm10 0V13l6-4v16z" fill="#76dfc4"/>
+  </svg><b>HGA</b><span>Developer metrics</span></div>
+  <div class="local"><svg width="15" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+    <rect x="2.5" y="7" width="11" height="8" rx="2"/><path d="M5 7V4a3 3 0 0 1 6 0v3M8 10v2"/>
+  </svg>Offline snapshot</div>
+</div></header>
+<main>
+<div class="row">
+  <div><h1>Run overview</h1><p id="period" aria-live="polite"></p></div>
+  <div class="tools">
+    <select id="repo" aria-label="Repository"></select>
+    <div id="ranges" class="strip" role="group" aria-label="Start date range"></div>
+  </div>
+</div>
+<noscript>Enable JavaScript to view this local report.</noscript>
+<p id="skipped" class="warning" hidden>Some files were unreadable or had an unsupported schema. Check the export warnings.</p>
+<section id="empty" hidden><h2>No runs in this selection</h2>Choose another repository or period, or export again after recording a run.</section>
+<div id="results" hidden>
+  <div id="tiles"></div>
+  <div class="grid">
+    <section><h2>Lead time</h2><small id="lead"></small><div id="hist"></div>
+      <p class="note">Time per run excluding recorded pauses. Parallel runs count separately.</p>
+    </section>
+    <section><h2>Run outcomes</h2><div id="status"></div><div class="stats" id="quality"></div></section>
+  </div>
+  <div class="grid">
+    <section><h2>Models</h2><small id="modelCount"></small><div id="models"></div>
+      <p class="note">A run can use several models. Each model counts once per run.</p></section>
+    <section><h2>Effort</h2><div id="effort"></div></section>
+  </div>
+  <section id="coverage"><h2>Cost coverage</h2><small>Estimated USD at API rates. Subscription charges are separate.</small>
+    <div class="stats" id="costs"></div><p id="costNote" class="note"></p>
+  </section>
+</div>
+<details><summary>How to read these numbers</summary>
+  <p>Periods use each run’s local start date, inclusive. Presets end on the last exported day or the specified end date. A missing pause duration counts as zero. P90 is the 90th percentile.</p>
+  <p>Recorded runs include unfinished work and older records without a start marker. A marker without a matching record is open for 24 hours, then counted as aborted. The abort rate excludes open markers and older records without a marker.</p>
+  <p>Rework is the share of observed reviews with at least two rounds. Extra rounds count additional done reviews. A verified issue counts once per repository, including when several attempts succeeded.</p>
+  <p>Complete estimates cover reported model tokens and recorded Astra launches. Cost per verified issue includes failed attempts. It requires a cost and a known verification result for every selected attempt and at least one verified issue.</p>
+  <p>The file contains all exported views, including repository and model names. Filters only change what you see. Keep this snapshot private.</p>
+</details>
+<footer id="stamp"></footer>
+</main>
+<script type="application/json" id="snapshot">@DATA@</script>
+<script>@SCRIPT@</script>
+</body>
+</html>

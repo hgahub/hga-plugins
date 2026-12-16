@@ -27,7 +27,8 @@ GitHub comments, local review) after at most two questions. Run `/hga:init` late
 
 **On Codex** use the planning chain and app review. On a build with portable runs, use
 `$hga:issue <issue URL>` to reach a draft PR without a pane. See [Portable runs](../plugins/hga/skills/issue/SKILL.md#portable-runs).
-The dashboard, live panes and parallel triage launch still require Claude Code.
+With [offline metrics](../plugins/hga/README.md#offline-dashboard), use `$hga:dashboard` on Codex or
+`/hga:dashboard offline` on Claude Code. The claude.ai Data dashboard, live panes and parallel triage launch still require Claude Code.
 
 ```
 codex plugin marketplace add hgahub/hga-plugins --ref stable

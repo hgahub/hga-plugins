@@ -54,7 +54,7 @@ context. No other skill loads them.
 | [`/hga:triage [issue]`](skills/triage/SKILL.md) | Vets an issue (five questions), finalizes it for implementation, picks the next one, launches a parallel implementation session |
 | [`/hga:issue <issue>`](skills/issue/SKILL.md) | Claim (Slack or GitHub, read back: the earliest claim wins) → In Progress → worktree → build and test, live test in the browser (with a tester's verdict and fix rounds) → PR → review → In review → cleanup → knowledge base → report, on a verified checklist |
 | [`/hga:app-review [path] [--profile name] [--language en\|hu]`](skills/app-review/SKILL.md) | Choose `cli`, `library`, `web-service` or `mobile` to see profile-specific decisions and reasons (default `generic`). See the [fixture measurements](../../docs/review-calibration.md). Reviews a checkout of your own application on eleven dimensions (architecture, security, functionality, hidden functions, competitors, performance, reliability, privacy, support, hidden costs, exit) from a catalog of yes/no checks: a scan of the tracked files and git history, the installed analyzers (OSV-Scanner, Gitleaks or Betterleaks, Syft — it installs none), the repository's own test, build and benchmark commands after your approval (the app is never started), and a web search for alternatives after you approve the phrase. Writes an interactive HTML and a JSON report into the repository's `.hga/app-review/` (nothing else), with a level per dimension and no overall score, fix suggestions, the comparison with the previous report, and a handoff of the critical findings to `/hga:intent`. Needs no hga setup; runs under Codex too |
-| [`/hga:dashboard [refresh]`](skills/dashboard/SKILL.md) | A claude.ai Dashboard over the metrics records: a portfolio across repositories, lead time, elapsed per section, tokens and an API-price cost estimate per section and model, review rounds, the account's five-hour usage — filterable by repository and period; creates it on first use, refreshes it afterwards |
+| [`/hga:dashboard [offline \| refresh]`](skills/dashboard/SKILL.md) | Offline HTML on both hosts, or a claude.ai Dashboard over the metrics records: a portfolio across repositories, lead time, elapsed per section, tokens and an API-price cost estimate per section and model, review rounds, the account's five-hour usage — filterable by repository and period; creates it on first use, refreshes it afterwards |
 
 ### Model-invoked
 
@@ -150,7 +150,7 @@ Use `--claude` instead of the run selectors to read a local Claude review. Add `
 `python3 plugins/hga/skills/issue/scripts/hga_issue.py astra OWNER/REPO N --dry-run` from the repository root.
 Launching a separate Codex task requires explicit host opt-in and a portable run.
 
-**Claude Code only:** `/hga:dashboard`, the panes and the progress band, and `/hga:triage`'s
+**Claude Code only:** the claude.ai Data dashboard, the panes and the progress band, and `/hga:triage`'s
 parallel launch (branch D). Under Codex a request that reaches one gets a one-line answer with the command to run
 in Claude Code, and nothing starts halfway.
 
@@ -174,7 +174,7 @@ instead. **not available**: the feature does not run there. **not tested**: nobo
 | `/hga:triage` parallel launch (branch D) | degraded — no session tools: prints the prompt to start the implementation by hand | works | not tested | not available — answers with the `/hga:triage launch <issue URL>` command |
 | Live test, built-in browser | not available — the live test uses Claude in Chrome if the session has it | works | not tested | not available — part of `/hga:issue` |
 | Live test, Claude in Chrome | not tested — `claude -p` loads no Chrome tools (`claude --chrome` enables them) | works | not tested | not available — part of `/hga:issue` |
-| [`/hga:dashboard`](skills/dashboard/SKILL.md) | works | works | not tested | not available — answers with the Claude Code command |
+| [`/hga:dashboard`](skills/dashboard/SKILL.md) | works | works | not tested | offline HTML via `$hga:dashboard` |
 | Slack claims and reports (with a Slack MCP connector) | works | works | not tested | not available — part of `/hga:issue` |
 
 On macOS, 2026-12-15, the HGA 1.6.0 release candidate passed Claude Code 2.1.327 CLI validation
@@ -416,6 +416,35 @@ the abort rate.
 
 The schema (`"schema": 1`) is in the knowledge base's `metrics/README.md`; `validate_kb.py` checks each
 record. Records are data for aggregation per repository and period; nothing reads them back into a session.
+
+### Offline dashboard
+
+Use `$hga:dashboard` on Codex or `/hga:dashboard offline` on Claude Code with a build containing
+[the offline renderer](skills/dashboard/scripts/dashboard.py). From a source checkout, run
+
+```sh
+python3 -I plugins/hga/skills/dashboard/scripts/dashboard.py --output "$HOME/hga-runs.html"
+```
+
+On Windows use PowerShell and `py -3 -I plugins/hga/skills/dashboard/scripts/dashboard.py --output "$HOME/hga-runs.html"`.
+Choose a new private filename on refresh. Open the file directly in a browser with JavaScript enabled.
+No server, account, agent logs, external assets or sync are required. The output contains aggregate views
+with repository and model names. Keep it outside shared or synced folders. Browser filters hide other
+views visually but leave them in the file.
+
+The default input is the configured knowledge base's `metrics/`. Use `--input PATH` for a copied folder
+of schema-1 JSON records, preserving one file per run. Flat CSV and JSON chart rows lack the original
+session matching and execution metadata. Use the original records instead. The snapshot fixes open or aborted
+status at generation time. The 7, 30 and 90 day presets end on the latest exported start day or `--until`.
+Use `--repo owner/repo --since YYYY-MM-DD --until YYYY-MM-DD` to restrict the exported data.
+Compare the same selection with `hga_issue.py metrics --by repo --cost` against the same knowledge base
+and local price table. Start dates are inclusive in the recorded offset. A matching run suppresses a
+start marker within each selection. Older records can lack verification, effort or cost observations.
+
+Models count once per recorded run, using the run's token models and observed Astra models.
+Planned effort is per record. Observed effort is per Astra execution, including missing observations
+in the denominator. Requested settings never stand in for observed settings. A partial priced-token
+subtotal cannot establish the cost per verified issue. See [the record schema](skills/init/templates/knowledge/metrics/README.md).
 
 ### The dashboard
 

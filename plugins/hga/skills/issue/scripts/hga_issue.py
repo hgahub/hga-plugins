@@ -1852,18 +1852,10 @@ def outcome_summary(rows: list[dict], stale_hours: float) -> str | None:
             "the start; open = younger, not counted)")
 
 
-def collect_metrics(kdir: Path, repo: str | None, since: str | None, until: str | None,
-                    cost: bool, now: datetime | None = None,
-                    stale_hours: float = STALE_HOURS) -> tuple[list[dict], list[str]]:
-    """The rows of every schema-1 record under <kdir>/metrics/ that matches the filters, and the warnings.
-    A start marker replaced by its run's record is gone; one whose run wrote its record under another start
-    (same issue, a shared session) is dropped too, so a run counts once."""
-    now = now or datetime.now(timezone.utc)
-    rows: list[dict] = []
+def read_metrics(root: Path, repo: str | None, since: str | None, until: str | None):
+    """Read versioned records once. A dashboard can select several periods from this same snapshot."""
     warnings: list[str] = []
     unknown: Counter = Counter()
-    unpriced: set[str] = set()
-    root = kdir / "metrics"
     found: list[tuple[Path, dict]] = []
     for path in sorted(root.rglob("*.json")) if root.is_dir() else []:
         try:
@@ -1882,6 +1874,13 @@ def collect_metrics(kdir: Path, repo: str | None, since: str | None, until: str 
             continue
         found.append((path, rec))
 
+    for schema, n in sorted(unknown.items()):
+        warnings.append(f"skipped {n} record(s) with an unknown schema ({schema})")
+    return found, warnings
+
+
+def distinct_runs(found):
+    """Apply after date selection. A stored record supersedes a matching marker in that period."""
     def ident(r: dict) -> tuple[str, object]:
         return str(r.get("repo") or "").lower(), r.get("issue")
 
@@ -1892,10 +1891,23 @@ def collect_metrics(kdir: Path, repo: str | None, since: str | None, until: str 
     for path, rec in found:
         if rec.get("stage") == "started" and recorded[ident(rec)] & set(rec.get("sessions") or []):
             continue
+        yield path, rec
+
+
+def collect_metrics(kdir: Path, repo: str | None, since: str | None, until: str | None,
+                    cost: bool, now: datetime | None = None,
+                    stale_hours: float = STALE_HOURS) -> tuple[list[dict], list[str]]:
+    """The rows of every schema-1 record under <kdir>/metrics/ that matches the filters, and the warnings.
+    A start marker replaced by its run's record is gone; one whose run wrote its record under another start
+    (same issue, a shared session) is dropped too, so a run counts once."""
+    now = now or datetime.now(timezone.utc)
+    rows: list[dict] = []
+    root = kdir / "metrics"
+    found, warnings = read_metrics(root, repo, since, until)
+    unpriced: set[str] = set()
+    for path, rec in distinct_runs(found):
         rows += metrics_rows(rec, path.relative_to(root).with_suffix("").as_posix(), cost, unpriced,
                              run_outcome(rec, now, stale_hours))
-    for schema, n in sorted(unknown.items()):
-        warnings.append(f"skipped {n} record(s) with an unknown schema ({schema})")
     if unpriced:
         warnings.append(f"no API price for {', '.join(sorted(unpriced))}: their tokens are not in {COST_COLUMN}")
     order = {"run": 0, "section": 1, "model": 2}

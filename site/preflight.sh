@@ -11,6 +11,7 @@ trap 'rm -rf -- "$tmp"' EXIT
 export WRANGLER_SEND_METRICS=false WRANGLER_LOG_PATH="$tmp/logs"
 npm install --prefix "$tmp" --no-audit --no-fund --ignore-scripts wrangler@4.92.0 miniflare@4.20260515.0 playwright-core@1.65.1
 if [[ "${HGA_SITE_BROWSER:-}" == "1" ]]; then
+  node tests/dashboard.browser.mjs "$tmp/node_modules/playwright-core/index.mjs"
   node site/product.browser.mjs "$tmp/node_modules/playwright-core/index.mjs"
 fi
 wrangler="$tmp/node_modules/.bin/wrangler"
