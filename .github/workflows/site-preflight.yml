@@ -18,6 +18,31 @@ permissions:
   contents: read
 
 jobs:
+  masking:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f7a44ee594c595f1e494c4b035f7448b1e90c251
+          path: desktop-101
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4e97728decb3452aac7550f67bba796cb8cf40ae
+          path: desktop-102
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Rebuild the historical ZIPs and reproduce the public masking comparison
+        run: |
+          python3 -I desktop-101/scripts/build_app_review.py --output "$RUNNER_TEMP"
+          python3 -I desktop-102/scripts/build_app_review.py --output "$RUNNER_TEMP"
+          node site/check-masking.mjs "$RUNNER_TEMP/HGA-App-Review-1.0.1.zip" "$RUNNER_TEMP/HGA-App-Review-1.0.2.zip"
   preflight:
     runs-on: ubuntu-24.04
     timeout-minutes: 8

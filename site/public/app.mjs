@@ -1,4 +1,7 @@
-import { releases, compatible, filterReleases, selection, sections } from "./catalogue.mjs";
+import {
+  releases, compatible, filterReleases, selection, sections,
+  isMaskingStudy, maskingResults, maskingSections, maskingSummary, studyCommit,
+} from "./catalogue.mjs";
 import {
   topics,
   questions,
@@ -212,7 +215,7 @@ function listReleases() {
     const date = add(open, "span", "");
     add(date, "small", "Reviewed");
     add(date, "time", r.reviewed);
-    add(open, "span", r.sourcePR === null ? "Demo" : "Editorial", "source");
+    add(open, "span", isMaskingStudy(r) ? "Self-test" : r.sourcePR === null ? "Demo" : "Editorial", "source");
     add(open, "span", "View review →", "read");
     const other = peers(r)[0];
     if (other) {
@@ -232,11 +235,21 @@ listReleases();
 
 function showRelease(rows) {
   const [first, second] = rows;
+  const masking = isMaskingStudy(first);
   const panel = $("release");
   panel.replaceChildren();
   link(panel, "← Back to catalogue", "#home");
   add(panel, "div", first.platform + " · " + (second ? "Release comparison" : "Release review"), "overline");
   add(panel, "h1", first.name).id = "release-title";
+  if (masking) {
+    add(panel, "h2", second ? "Version 1.0.2 blocked all 12 multiline reads in this test" :
+      "What happens when a value starts on the next line?");
+    const note = add(panel, "div", "", "notice");
+    add(note, "strong", "Publisher self-test · HGA maintainers");
+    add(note, "p", "We tested the Desktop plugin’s inspect command with synthetic markers. " +
+      "“Returned” means the marker appeared in local output. We did not test transmission or use real secrets.");
+    add(note, "strong", "This test cannot establish that all secrets are protected or that a build is safe.");
+  }
   if (first.sourcePR === null)
     add(panel, "p", "Demo · Fictional app. All observations, claims and measurements are simulated.", "notice");
   const controls = add(panel, "div", "", "choices");
@@ -245,11 +258,17 @@ function showRelease(rows) {
     if (other !== second) link(controls, "Compare with " + versionLabel(other), releaseURL(first) + "/" + other.id);
   }
   if (!controls.children.length) add(controls, "p", "No other compatible release is available.");
-  add(panel, "p", "Unknown means there is no evidence for that item." +
+  if (!masking) add(panel, "p", "Unknown means there is no evidence for that item." +
     (second ? " Highlighted rows show different reported values, including gaps in evidence." : ""));
 
   const table = add(panel, "table", "");
   table.createCaption().textContent = first.name + " · " + first.platform;
+  if (masking) {
+    table.className = "masking";
+    const row = table.createTBody().insertRow();
+    add(row, "th", "Multiline result").scope = "row";
+    for (const r of rows) add(row, "td", maskingSummary(r));
+  }
   const head = table.createTHead().insertRow();
   add(head, "th", "Evidence").scope = "col";
   for (const r of rows) {
@@ -259,7 +278,7 @@ function showRelease(rows) {
     add(cell, "small", "Build " + r.build);
     add(cell, "small", "Reviewed " + r.reviewed);
   }
-  for (const [label, limit, metrics] of sections) {
+  for (const [label, limit, metrics] of masking ? maskingSections : sections) {
     const body = table.createTBody();
     const group = add(body.insertRow(), "th", label);
     group.scope = "rowgroup";
@@ -278,13 +297,25 @@ function showRelease(rows) {
     }
   }
   add(panel, "h2", "Method & corrections");
-  add(panel, "p", "Each review separates a source inspection, publisher answers and one runtime sample. " +
-    "The source may differ from the installed build. A short test cannot establish long-term reliability.");
+  if (masking) {
+    add(panel, "p", "We requested each file in full and then only its second line. " +
+      "A refusal blocked the read entirely, including the requested line. It can also block harmless text.");
+    add(panel, "p", "We repeated the test on macOS with packages rebuilt from source. " +
+      "Both runs agreed. Counts show one run per version. Other input formats and versions remain untested here.");
+    link(panel, "Reproduction steps and evidence", "https://github.com/hgahub/hga-plugins/blob/main/site/masking.md");
+  } else {
+    add(panel, "p", "Each review separates a source inspection, publisher answers and one runtime sample. " +
+      "The source may differ from the installed build. A short test cannot establish long-term reliability.");
+  }
   for (const r of rows) {
     const item = add(panel, "div", "", "references");
     add(item, "strong", versionLabel(r));
     const pr = "https://github.com/hgahub/hga-plugins/pull/";
-    if (r.sourcePR) link(item, "Review notes", pr + r.sourcePR);
+    if (masking) {
+      link(item, "Source commit", "https://github.com/hgahub/hga-plugins/commit/" + studyCommit(r));
+      add(item, "code", "ZIP SHA-256 " + maskingResults[r.version].sha256);
+    }
+    if (r.sourcePR) link(item, masking ? "Build history" : "Review notes", pr + r.sourcePR);
     if (r.correctionPR) link(item, "Correction history", pr + r.correctionPR);
     else add(item, "span", "No corrections recorded");
     const subject = encodeURIComponent("Catalogue correction " + r.id);

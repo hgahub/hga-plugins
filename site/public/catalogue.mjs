@@ -39,10 +39,44 @@ export function readCatalogue(data) {
   return [...data.releases].sort((a, b) => b.reviewed.localeCompare(a.reviewed) || a.id.localeCompare(b.id));
 }
 
+// One synthetic test matrix per build. Repeat runs confirm the counts, never inflate them.
+export const maskingResults = {
+  "1.0.2": {
+    sha256: "62182cb7175051da05d7a9394001735092513b2d29a5dac3515d83c43467bd6f",
+    counts: {
+      lf: { refused: 3 }, lfPartial: { refused: 3 },
+      crlf: { refused: 3 }, crlfPartial: { refused: 3 }, inline: { masked: 2 },
+    },
+  },
+  "1.0.1": {
+    sha256: "82b043e5e04c27e0a29245441fec0b0a0f4b561748cbf716dbb556dad48562c8",
+    counts: {
+      lf: { refused: 1, returned: 2 }, lfPartial: { refused: 1, returned: 2 },
+      crlf: { refused: 1, returned: 2 }, crlfPartial: { refused: 1, returned: 2 }, inline: { masked: 2 },
+    },
+  },
+};
+
+const commits = {
+  "1.0.2": "4e97728decb3452aac7550f67bba796cb8cf40ae",
+  "1.0.1": "f7a44ee594c595f1e494c4b035f7448b1e90c251",
+};
+const desktop = Object.entries(commits).map(([version, commit]) => ({
+  id: "desktop-" + version.replaceAll(".", "-"), app: "hga-app-review", name: "HGA App Review",
+  platform: "macOS", version, build: commit.slice(0, 7), reviewed: "2026-12-16", sourcePR: 196, correctionPR: null,
+  editorial: { trackers: 0, export: 0, logs: 0 },
+  publisher: { marketing: 0, retention: 0, deletion: 0, uninstall: 0 },
+  run: null,
+}));
+// Only the two curated records carry these results. No lookup by user-supplied version.
+export const isMaskingStudy = (r) => desktop.includes(r);
+export const studyCommit = (r) => isMaskingStudy(r) ? commits[r.version] : null;
+
 // null sourcePR always means simulated. No report, fragment or publisher upload feeds this list.
 export const releases = readCatalogue({
   schema: 1,
   releases: [
+    ...desktop,
     {
       id: "trails-21", app: "pocket-trails", name: "Pocket Trails", platform: "Android",
       version: "2.1", build: "210", reviewed: "2026-12-15", sourcePR: null, correctionPR: null,
@@ -84,6 +118,7 @@ export function filterReleases(records, { app = "", platform, version, date }) {
 
 export function compatible(a, b) {
   return a.id !== b.id && a.app === b.app && a.platform === b.platform &&
+    isMaskingStudy(a) === isMaskingStudy(b) &&
     (a.sourcePR === null) === (b.sourcePR === null);
 }
 
@@ -100,6 +135,29 @@ function answers(source, labels) {
   ]);
 }
 const count = (key) => (r) => r.run?.[key] == null ? "Unknown" : r.run[key] + " of " + r.run.sessions;
+
+const multiline = [
+  ["LF · Whole file", "lf"], ["LF · Value line only", "lfPartial"],
+  ["CRLF · Whole file", "crlf"], ["CRLF · Value line only", "crlfPartial"],
+];
+function outcomes(record, keys) {
+  const counts = keys.map((key) => maskingResults[record.version].counts[key]);
+  const sum = (field) => counts.reduce((total, c) => total + (c[field] ?? 0), 0);
+  return { returned: sum("returned"), refused: sum("refused") };
+}
+export function maskingSummary(record) {
+  const { returned, refused } = outcomes(record, multiline.map(([, key]) => key));
+  return returned + " of " + (returned + refused) + " reads returned the marker.";
+}
+export const maskingSections = [
+  ["Multiline inputs", "Each row covers three input formats. LF and CRLF are two ways to mark a line break.",
+    multiline.map(([label, key]) => [label, (r) => {
+      const { returned, refused } = outcomes(r, [key]);
+      return returned + " returned\n" + refused + " refused";
+    }])],
+  ["Single-line control", "The reader must mask the middle line and preserve both neighboring lines.",
+    [["Both line endings", (r) => maskingResults[r.version].counts.inline.masked + " of 2 masked"]]],
+];
 
 export const sections = [
   ["Editorial observations", "Source inspection can miss dynamically loaded code. A match does not establish runtime behavior.",
