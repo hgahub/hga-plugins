@@ -72,6 +72,29 @@ try {
     assert.equal(await search.inputValue(), "");
     assert.equal(await page.evaluate(() => document.activeElement.id), "search-app");
     assert.ok((await open.count()) >= 4);
+    await search.fill("hga-app-review");
+    assert.equal(await open.count(), 2);
+    assert.deepEqual(await open.locator(".source").allTextContents(), ["Self-test", "Self-test"]);
+    assert.equal(await page.locator("#demo-note").isVisible(), false);
+    await page.locator('.compare[href="#release/desktop-1-0-1/desktop-1-0-2"]').click();
+    await fit("release");
+    const study = page.locator("#release");
+    assert.match(await study.locator(".notice").innerText(), /Publisher self-test.*cannot establish/s);
+    assert.match(await study.locator("h2").first().innerText(), /blocked all 12 multiline reads in this test/);
+    const results = study.locator("tbody");
+    assert.deepEqual(await results.first().locator("td").allTextContents(),
+      ["8 of 12 reads returned the marker.", "0 of 12 reads returned the marker."]);
+    assert.equal(await results.locator(".different").count(), 4);
+    assert.deepEqual(await results.last().locator("td").allTextContents(), ["2 of 2 masked", "2 of 2 masked"]);
+    assert.equal(await study.locator(".references code").count(), 2);
+    assert.equal(await study.locator('a[href$="/site/masking.md"]').count(), 1);
+    assert.equal(await study.locator('a[href^="mailto:"][href$="desktop-1-0-2"]').count(), 1);
+    await study.getByRole("link", { name: "v1.0.1", exact: true }).click();
+    await study.locator("thead th:nth-child(3)").waitFor({ state: "detached" });
+    await fit("release");
+    assert.doesNotMatch(await study.innerText(), /Demo|0 of 12 reads|Publisher claims|Runtime measurements/);
+    await study.getByRole("link", { name: "Compare with v1.0.2", exact: false }).click();
+    await study.locator("thead th:nth-child(3)").waitFor();
     await page.evaluate(() => { location.hash = "release/trails-21/notes-14"; });
     await fit("invalid");
     for (const [format, record] of [[2, projectV2(report, { name: "Demo", version: "2" })],
@@ -142,7 +165,7 @@ try {
     assert.deepEqual(await page.context().cookies(), []);
   }
   assert.deepEqual(errors, []);
-  console.log("Reader, installation, limitations and opt-in passed at 1280 and 320 px.");
+  console.log("Catalogue, masking comparison, reader, installation, limitations and opt-in passed at 1280 and 320 px.");
 } finally {
   await browser.close();
 }

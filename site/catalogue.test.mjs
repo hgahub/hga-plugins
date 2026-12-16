@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readCatalogue, releases, compatible, filterReleases, selection, sections } from "./public/catalogue.mjs";
+import {
+  readCatalogue, releases, compatible, filterReleases, selection, sections,
+  isMaskingStudy, maskingSections, maskingSummary, maskingResults, studyCommit,
+} from "./public/catalogue.mjs";
 
 const data = (...rows) => ({ schema: 1, releases: rows });
 const sample = releases.find((r) => r.id === "trails-21");
@@ -62,4 +65,28 @@ test("preserve unknowns, measured zero and each build's denominator", () => {
   assert.equal(crash({ ...sample, run: null }), "Unknown");
   assert.equal(crash(selection("#release/trails-20")[0]), "2 of 25");
   assert.equal(measurement.at(-1)[1](sample), "Unknown");
+});
+
+test("the Desktop self-test binds each result to its own release in either order", () => {
+  const [before, after] = selection("#release/desktop-1-0-1/desktop-1-0-2");
+  assert.deepEqual(selection("#release/desktop-1-0-2/desktop-1-0-1"), [after, before]);
+  assert.equal(selection("#release/desktop-1-0-2/trails-20"), null);
+  assert.equal(compatible(before, { ...after, id: "untested" }), false);
+  assert.equal(isMaskingStudy(sample), false);
+  assert.equal(studyCommit(sample), null);
+  for (const r of [before, after]) {
+    assert.ok(isMaskingStudy(r));
+    assert.equal(r.sourcePR, 196);
+    assert.equal(r.run, null);
+    assert.match(studyCommit(r), /^[0-9a-f]{40}$/);
+    assert.equal(r.build, studyCommit(r).slice(0, 7));
+    assert.match(maskingResults[r.version].sha256, /^[0-9a-f]{64}$/);
+  }
+  assert.equal(maskingSummary(before), "8 of 12 reads returned the marker.");
+  assert.equal(maskingSummary(after), "0 of 12 reads returned the marker.");
+  assert.equal(maskingSections[0][2].length, 4);
+  for (const [, value] of maskingSections[0][2]) {
+    assert.equal(value(before), "2 returned\n1 refused");
+    assert.equal(value(after), "0 returned\n3 refused");
+  }
 });

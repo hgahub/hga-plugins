@@ -22,6 +22,15 @@ Schema 1 uses the following closed fields. Reviewers must check the actual evide
 
 Review the allowlist and run preflight before deployment. The validator rejects extra fields, badges, invalid references, contradictory identifiers and invalid measurements. No independent verification status is inferred. Corrections use an optional email draft containing only the public release ID. Remove withdrawn records from the next build and check old detail and comparison links return the unavailable view. Already downloaded copies cannot be recalled.
 
+### Desktop masking self-test
+
+Open `#release/desktop-1-0-1/desktop-1-0-2` for the [measured comparison](masking.md).
+These two records use the original build PR #196. Only these records use the dedicated synthetic
+reader test table. The other topics are unmeasured. Keep the two source commits in Site preflight
+aligned with the catalogue and verify the [replay](check-masking.mjs) against both original ZIPs.
+Require matching results from a second reproduction and editorial approval before deployment.
+Never use a release name or user-supplied fragment as evidence of a test.
+
 ## Reader and developer paths
 
 Open `#example` for Tiny App, `#limits` for what the report can establish, and `#install` for the two CLI paths and the standalone Desktop ZIP. The resources on the home page cover the issue workflow. The [follow-up draft](follow-up.md) stays outside the public asset set.

@@ -706,6 +706,21 @@ small {
   padding: 12px 16px;
   border-radius: 8px;
 }
+#release .notice p, #release > p {
+  margin: 10px 0;
+}
+#release div.notice {
+  margin-top: 14px;
+}
+#release .masking td {
+  white-space: pre-line;
+}
+#release .masking tbody:first-of-type td {
+  font-weight: 600;
+}
+.references code {
+  flex-basis: 100%;
+}
 .choices, .references {
   margin: 18px 0;
 }
