@@ -217,7 +217,7 @@ export const transfers = [
 const invalid = () => {
   throw new Error("Invalid disclosure");
 };
-function validDate(value) {
+export function validDate(value) {
   return (
     typeof value === "string" &&
     /^\d{4}-\d{2}-\d{2}$/.test(value) &&
@@ -228,7 +228,7 @@ function validDate(value) {
 }
 const index = (value, options) => Number.isInteger(value) && value >= 0 && value < options.length;
 const release = (value) => typeof value === "string" && /^[a-zA-Z0-9._+-]{1,24}$/.test(value);
-function exactKeys(value, keys) {
+export function exactKeys(value, keys) {
   return (
     value !== null &&
     typeof value === "object" &&

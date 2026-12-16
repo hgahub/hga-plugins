@@ -1,6 +1,26 @@
 # HGA App Reviews
 
-This pilot turns a local HGA schema 1 JSON report into a limited disclosure. The developer supplies a public name, version and optional statements. There is no upload endpoint, account, persistent store or public index. Only files under `public/` ship.
+The home page lists curated releases. The separate sharing tool turns a local HGA schema 1 JSON report into a limited disclosure. It has no upload endpoint, account or persistent store. Only files under `public/` ship.
+
+## Release catalogue
+
+Filter by app name or stable ID (case-insensitive substring), platform, exact version and review day. All filters apply together in memory. Search terms stay out of URLs and storage. Open `#release/trails-21` or `#release/trails-21/trails-20` to try the fictional examples. The second release must have a different ID and the same app, platform and evidence type (demo or editorial). Comparison uses the whole catalogue even if a version filter hides the other build. A highlighted difference may reflect missing evidence or a different sample size.
+
+The versioned [catalogue](public/catalogue.mjs) is a reviewed static module. To add or correct a release, submit a PR with the public evidence and method, limitations, attribution and publication decision. Check that the release and build are identified correctly, that publishing is authorized, and that all identifiers are safe to publish. Never paste a private report, command output, repository path or share fragment into the module. Every byte under `public/` is downloadable. Validation cannot detect private information disguised as a valid app name.
+
+Schema 1 uses the following closed fields. Reviewers must check the actual evidence behind PR numbers.
+
+| Field | Contract |
+| --- | --- |
+| `schema`, `releases` | Exactly version 1 and an array. Bump the schema when changing semantics. |
+| `app`, `name`, `id` | Stable app key, consistent public display name and permanent unique release slug. Never reuse an ID after removal. |
+| `platform`, `version`, `build`, `reviewed` | Named platform, public version and build, review day in YYYY-MM-DD. Each app/platform/version/build occurs once. |
+| `sourcePR`, `correctionPR` | Public HGA PR numbers. A null source always labels the entry as simulated. Null correction means none recorded. Corrections should link previous decisions in the latest PR. |
+| `editorial` | Source inspection codes for trackers, export controls and logs. See the ordered choices in `observations`. |
+| `publisher` | Marketing, retention, account deletion and uninstall choices from the [v2 fields](public/disclosure.mjs). Both choice groups reserve 0 for unknown. |
+| `run` | One dated v2 runtime sample or null. Preserve denominators, measured zero and unmeasured nulls. |
+
+Review the allowlist and run preflight before deployment. The validator rejects extra fields, badges, invalid references, contradictory identifiers and invalid measurements. No independent verification status is inferred. Corrections use an optional email draft containing only the public release ID. Remove withdrawn records from the next build and check old detail and comparison links return the unavailable view. Already downloaded copies cannot be recalled.
 
 ## Reader and developer paths
 
@@ -25,7 +45,7 @@ This example gives 1/2 completed and 1/1 useful. Report counts alongside the rat
 From the repository root, use Node 22 and Python 3.
 
 ```sh
-node --test site/disclosure.test.mjs site/product.test.mjs
+node --test site/catalogue.test.mjs site/disclosure.test.mjs site/product.test.mjs
 # With Chrome installed, pass the path to the Playwright Core 1.65.1 entry point.
 node site/product.browser.mjs /path/to/node_modules/playwright-core/index.mjs
 python3 -m http.server 8764 --directory site/public --bind 127.0.0.1
@@ -71,12 +91,14 @@ The check verifies the public file list, prints SHA-256 hashes, runs both test s
 
 1. Select the reviewed main commit in a clean checkout. Record its full SHA and the previous known-good pilot SHA. Verify the Site preflight result for that commit and complete the browser checks above. If you add a public file, review the allowlist in `check-pilot.mjs` as part of the change.
 2. With the intended Cloudflare account and an approved release, deploy only the static Worker. The registry has a separate [maintainer review requirement](registry/README.md). Never substitute its config here.
-3. Record the deployment version, run the read-only check below and repeat the browser checks on the live pilot. The command compares all four served files and the global headers in `public/_headers` against the checkout. The script accepts only the fixed pilot and custom-domain targets. A mismatch before deployment is expected when the checkout differs from the live release.
+3. Record the deployment version, run the read-only checks below after both deployments and repeat the browser checks on the live pilot. The commands compare all five served files and the global headers in `public/_headers` against the checkout. The script accepts only the fixed Worker, Pages and custom-domain targets. A mismatch before deployment is expected when the checkout differs from the live release.
 4. To roll back, redeploy the last known-good static revision and verify it against its own asset files. Keep this verification script available for older revisions. Check link compatibility before rollback, since a v1 reader cannot open v2 links.
 
 ```sh
 wrangler deploy --config site/wrangler.jsonc
 node site/check-pilot.mjs --live
+node site/check-pilot.mjs --pages
+node site/check-pilot.mjs --domain
 ```
 
 ### Standalone download and custom domain

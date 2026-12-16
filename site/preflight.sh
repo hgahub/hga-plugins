@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 node site/check-pilot.mjs
-node --test site/product.test.mjs site/disclosure.test.mjs site/registry.test.mjs site/registry/staging/history.test.mjs
+node --test site/catalogue.test.mjs site/product.test.mjs site/disclosure.test.mjs site/registry.test.mjs site/registry/staging/history.test.mjs
 
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT

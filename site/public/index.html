@@ -23,17 +23,42 @@
           HGA <span>App Reviews</span></a
         >
         <div class="links">
-          <a href="#example">Example</a><a href="#install">Install</a><a href="#limits">Limits</a
+          <a href="#home">Catalogue</a><a href="#install">Install</a><a href="#limits">Limits</a
           ><a href="#share" class="btn">Share a review</a>
         </div>
       </nav>
     </header>
     <main id="main" tabindex="-1">
       <section id="home">
+        <div class="catalogue">
+          <div class="overline"><i></i> Release catalogue</div>
+          <h1>Know what you’re installing.</h1>
+          <p>Explore app reviews and compare what changed between releases.</p>
+          <form id="filters" role="search" aria-label="Filter app releases" autocomplete="off">
+            <label>Application
+              <span class="search-input">
+                <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+                </svg>
+                <input type="search" id="search-app" placeholder="Search by name or ID" maxlength="60" />
+              </span>
+            </label>
+            <label>Platform<select id="search-platform"><option value="">Any</option></select></label>
+            <label>Version<select id="search-version"><option value="">Any</option></select></label>
+            <label>Review date<input type="date" id="search-date" /></label>
+            <button id="clear-filters" type="button">Clear filters</button>
+          </form>
+          <div class="result-bar">
+            <h2 id="count" aria-live="polite" aria-atomic="true">Releases</h2>
+            <p id="demo-note" hidden>Demo releases use fictional apps and simulated evidence.</p>
+          </div>
+          <ul id="releases" aria-label="App releases"></ul>
+          <p id="empty" hidden>No matching releases. Try a different name or clear the filters.</p>
+        </div>
         <div class="hero">
           <div>
             <div class="overline"><i></i> App transparency</div>
-            <h1>Know what you’re installing.</h1>
+            <h2>Read a shared review.</h2>
             <p class="intro">
               Look beyond the store listing. See what an app collects, what the developer checked and how easy
               it is to leave.
@@ -99,6 +124,7 @@
           </div>
         </div>
       </section>
+      <section id="release" hidden aria-labelledby="release-title"></section>
       <section id="install" class="page" hidden>
         <div class="overline">For developers · Getting started</div>
         <h1>Run your first review.</h1>
@@ -306,6 +332,10 @@ claude plugin install hga@hga-plugins
           edit these self-reported results.
         </p>
         <h2>Where your data goes</h2>
+        <p>
+          Catalogue filters run in this tab. The catalogue contains only entries selected for the public site.
+          Opening or creating a shared review does not add it to the catalogue.
+        </p>
         <p>
           The file stays in this tab. The link encodes the public fields after the # sign. Browsers do not
           send that fragment to the web server when opening the page. Recipients, extensions and messaging

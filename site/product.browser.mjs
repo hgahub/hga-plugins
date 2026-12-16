@@ -2,6 +2,9 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { encode, project, projectV2 } from "./public/disclosure.mjs";
+
+const report = JSON.parse(readFileSync(new URL("../plugins/hga/skills/app-review/assets/example-report.json", import.meta.url)));
 
 const { chromium } = await import(pathToFileURL(process.argv[2]));
 const read = (file) => readFileSync(new URL("./public/" + file, import.meta.url), "utf8");
@@ -17,7 +20,7 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   page.setDefaultTimeout(4000);
   const assets = new Map([["/", "text/html"], ["/app.mjs", "text/javascript"],
-    ["/disclosure.mjs", "text/javascript"], ["/style.css", "text/css"]]);
+    ["/catalogue.mjs", "text/javascript"], ["/disclosure.mjs", "text/javascript"], ["/style.css", "text/css"]]);
   await page.route("**/*", (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -36,6 +39,49 @@ try {
       await page.locator("#" + id + ":visible").waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width, id);
     };
+    await fit("home");
+    const search = page.getByRole("searchbox", { name: "Application" });
+    await search.fill("missing sample");
+    await search.press("Enter");
+    await fit("empty");
+    assert.equal(new URL(page.url()).search, "");
+    await search.fill("POCKET-TR");
+    await page.locator("#search-platform").selectOption("Android");
+    await page.locator("#search-version").selectOption("2.1");
+    await page.locator("#search-date").fill("2026-12-15");
+    assert.equal(await page.locator("#count").textContent(), "1 release");
+    const open = page.locator(".open-release");
+    await open.focus();
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.className), "compare");
+    await page.keyboard.press("Enter");
+    await fit("release");
+    const comparison = page.getByRole("table", { name: "Pocket Trails · Android" });
+    assert.equal(await comparison.getByRole("columnheader").count(), 3);
+    for (const text of ["Editorial observations", "Publisher claims", "Runtime measurements", "0 of 50", "2 of 25", "Unknown", "Differs"])
+      assert.ok((await comparison.textContent()).includes(text));
+    assert.ok(await page.locator(".notice").isVisible());
+    await page.getByRole("link", { name: "View v2.1", exact: false }).click();
+    await page.locator("#release thead th:nth-child(3)").waitFor({ state: "detached" });
+    await fit("release");
+    assert.equal(await comparison.getByRole("columnheader").count(), 2);
+    await page.getByRole("link", { name: "Back to catalogue" }).click();
+    await fit("home");
+    assert.equal(await search.inputValue(), "POCKET-TR");
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    assert.equal(await search.inputValue(), "");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "search-app");
+    assert.ok((await open.count()) >= 4);
+    await page.evaluate(() => { location.hash = "release/trails-21/notes-14"; });
+    await fit("invalid");
+    for (const [format, record] of [[2, projectV2(report, { name: "Demo", version: "2" })],
+      [1, project(report, "Demo", "1")]]) {
+      await page.evaluate((hash) => { location.hash = hash; }, encode(record));
+      await page.waitForFunction((n) => document.querySelector("#kind").textContent.endsWith("v" + n), format);
+      await fit("reader");
+      assert.equal(await page.locator("#approval").isVisible(), false);
+    }
+    await page.getByRole("link", { name: "Catalogue", exact: true }).click();
     await fit("home");
     await page.locator(".sheet").click();
     await fit("reader");

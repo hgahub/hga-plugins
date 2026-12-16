@@ -9,11 +9,12 @@ const publicConfig = JSON.parse(readFileSync(new URL("wrangler.jsonc", site), "u
 const targets = new Map([
   ["--live", "https://hga-app-reviews.hga-posta.workers.dev"],
   ["--domain", "https://hga.duumbi.dev"],
+  ["--pages", "https://hga-app-reviews.pages.dev"],
 ]);
-const files = ["app.mjs", "disclosure.mjs", "index.html", "style.css"];
+const files = ["app.mjs", "catalogue.mjs", "disclosure.mjs", "index.html", "style.css"];
 const origin = targets.get(process.argv[2]);
 assert.ok(process.argv.length === 2 || (origin && process.argv.length === 3),
-  "Usage: node site/check-pilot.mjs [--live | --domain]");
+  "Usage: node site/check-pilot.mjs [--live | --domain | --pages]");
 
 assert.equal(publicConfig.name, "hga-app-reviews");
 assert.equal(publicConfig.assets.directory, "./public");
@@ -24,6 +25,8 @@ assert.deepEqual(readdirSync(assets).sort(), ["_headers", ...files], "Review cha
 for (const file of ["_headers", ...files]) {
   assert.ok(lstatSync(new URL(file, assets)).isFile(), "Expected a regular file: " + file);
 }
+// Validate the reviewed module only after checking the public directory and file types.
+await import("./public/catalogue.mjs");
 
 const [rule, ...lines] = readFileSync(new URL("_headers", assets), "utf8").trim().split(/\r?\n/);
 assert.equal(rule, "/*");
