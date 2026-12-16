@@ -1,3 +1,4 @@
+import { releases, compatible, filterReleases, selection, sections } from "./catalogue.mjs";
 import {
   topics,
   questions,
@@ -173,6 +174,125 @@ zip.onchange = async () => {
   if (file === zip.files[0] && location.hash === "#install") result.textContent = message;
 };
 
+const filters = $("filters");
+for (const key of ["platform", "version"]) {
+  const choices = [...new Set(releases.map((r) => r[key]))].sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+  options($("search-" + key), choices);
+}
+function link(parent, text, href, cls) {
+  const a = add(parent, "a", text, cls);
+  a.href = href;
+  return a;
+}
+const versionLabel = (r) => "v" + r.version + " · Build " + r.build;
+const peers = (r) => releases.filter((other) => compatible(r, other));
+const releaseURL = (r) => "#release/" + r.id;
+function listReleases() {
+  const matches = filterReleases(releases, {
+    app: $("search-app").value, platform: $("search-platform").value,
+    version: $("search-version").value, date: $("search-date").value,
+  });
+  const list = $("releases");
+  list.replaceChildren();
+  $("count").textContent = matches.length + (matches.length === 1 ? " release" : " releases");
+  $("empty").hidden = matches.length !== 0;
+  $("demo-note").hidden = !matches.some((r) => r.sourcePR === null);
+  for (const r of matches) {
+    const row = add(list, "li", "");
+    const open = link(row, "", releaseURL(r), "open-release");
+    const icon = add(open, "span", r.name.slice(0, 1), "monogram");
+    icon.setAttribute("aria-hidden", "true");
+    if (r.app.charCodeAt(0) % 2) icon.classList.add("sand");
+    const title = add(open, "span", "");
+    add(title, "strong", r.name);
+    add(title, "small", r.platform + " · " + r.app);
+    const build = add(open, "span", "");
+    add(build, "strong", "v" + r.version);
+    add(build, "small", "Build " + r.build);
+    const date = add(open, "span", "");
+    add(date, "small", "Reviewed");
+    add(date, "time", r.reviewed);
+    add(open, "span", r.sourcePR === null ? "Demo" : "Editorial", "source");
+    add(open, "span", "View review →", "read");
+    const other = peers(r)[0];
+    if (other) {
+      const compare = link(row, "Compare with v" + other.version, releaseURL(r) + "/" + other.id, "compare");
+      compare.setAttribute("aria-label", "Compare " + r.name + " " + versionLabel(r) + " with " + versionLabel(other));
+    }
+  }
+}
+filters.oninput = listReleases;
+filters.onsubmit = (event) => event.preventDefault();
+$("clear-filters").onclick = () => {
+  filters.reset();
+  listReleases();
+  $("search-app").focus();
+};
+listReleases();
+
+function showRelease(rows) {
+  const [first, second] = rows;
+  const panel = $("release");
+  panel.replaceChildren();
+  link(panel, "← Back to catalogue", "#home");
+  add(panel, "div", first.platform + " · " + (second ? "Release comparison" : "Release review"), "overline");
+  add(panel, "h1", first.name).id = "release-title";
+  if (first.sourcePR === null)
+    add(panel, "p", "Demo · Fictional app. All observations, claims and measurements are simulated.", "notice");
+  const controls = add(panel, "div", "", "choices");
+  if (second) link(controls, "View " + versionLabel(first) + " alone", releaseURL(first));
+  for (const other of peers(first)) {
+    if (other !== second) link(controls, "Compare with " + versionLabel(other), releaseURL(first) + "/" + other.id);
+  }
+  if (!controls.children.length) add(controls, "p", "No other compatible release is available.");
+  add(panel, "p", "Unknown means there is no evidence for that item." +
+    (second ? " Highlighted rows show different reported values, including gaps in evidence." : ""));
+
+  const table = add(panel, "table", "");
+  table.createCaption().textContent = first.name + " · " + first.platform;
+  const head = table.createTHead().insertRow();
+  add(head, "th", "Evidence").scope = "col";
+  for (const r of rows) {
+    const cell = add(head, "th", "");
+    cell.scope = "col";
+    link(cell, "v" + r.version, releaseURL(r));
+    add(cell, "small", "Build " + r.build);
+    add(cell, "small", "Reviewed " + r.reviewed);
+  }
+  for (const [label, limit, metrics] of sections) {
+    const body = table.createTBody();
+    const group = add(body.insertRow(), "th", label);
+    group.scope = "rowgroup";
+    group.colSpan = rows.length + 1;
+    add(group, "small", limit);
+    for (const [name, value] of metrics) {
+      const row = body.insertRow();
+      const heading = add(row, "th", name);
+      heading.scope = "row";
+      const values = rows.map(value);
+      if (second && values[0] !== values[1]) {
+        row.className = "different";
+        add(heading, "small", "Differs");
+      }
+      for (const text of values) add(row, "td", text, text === "Unknown" ? "unknown" : "");
+    }
+  }
+  add(panel, "h2", "Method & corrections");
+  add(panel, "p", "Each review separates a source inspection, publisher answers and one runtime sample. " +
+    "The source may differ from the installed build. A short test cannot establish long-term reliability.");
+  for (const r of rows) {
+    const item = add(panel, "div", "", "references");
+    add(item, "strong", versionLabel(r));
+    const pr = "https://github.com/hgahub/hga-plugins/pull/";
+    if (r.sourcePR) link(item, "Review notes", pr + r.sourcePR);
+    if (r.correctionPR) link(item, "Correction history", pr + r.correctionPR);
+    else add(item, "span", "No corrections recorded");
+    const subject = encodeURIComponent("Catalogue correction " + r.id);
+    link(item, "Suggest a correction by email", "mailto:hga.posta@gmail.com?subject=" + subject);
+  }
+  add(panel, "small", "Please reference only public details. Sending email reveals your address.");
+}
+
 function route() {
   zip.value = "";
   result.textContent = "";
@@ -183,7 +303,13 @@ function route() {
   let page = "invalid";
   try {
     if (!hash || hash === "#home") page = "home";
-    else if (["#share", "#method", "#install", "#limits", "#respond"].includes(hash)) page = hash.slice(1);
+    else if (hash.startsWith("#release/")) {
+      const rows = selection(hash);
+      if (rows) {
+        showRelease(rows);
+        page = "release";
+      }
+    } else if (["#share", "#method", "#install", "#limits", "#respond"].includes(hash)) page = hash.slice(1);
     else {
       if (hash === "#example")
         display(
