@@ -22,6 +22,10 @@ Schema 1 uses the following closed fields. Reviewers must check the actual evide
 
 Review the allowlist and run preflight before deployment. The validator rejects extra fields, badges, invalid references, contradictory identifiers and invalid measurements. No independent verification status is inferred. Corrections use an optional email draft containing only the public release ID. Remove withdrawn records from the next build and check old detail and comparison links return the unavailable view. Already downloaded copies cannot be recalled.
 
+### Independent source comparisons
+
+The [offline editorial pilot](independent.md) compares tagged desktop and CLI source. Its private drafts require human review and a separate publication decision. The tool has no deployment or catalogue write path.
+
 ### Desktop masking self-test
 
 Open `#release/desktop-1-0-1/desktop-1-0-2` for the [measured comparison](masking.md).

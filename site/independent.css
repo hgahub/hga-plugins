@@ -1,0 +1,37 @@
+:root { color-scheme: light; font: 17px/1.53 system-ui, sans-serif; color: #172f32; background: #f7f7f2; }
+body { margin: auto; max-width: 62rem; padding: 0 clamp(1rem, 4vw, 3rem) 4rem; }
+header, nav, ul li, .refs { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; }
+header, ul li { justify-content: space-between; }
+header { padding: 1.3rem 0; border-bottom: 1px solid #b5c5bf; }
+header span, strong { background: #f8eaca; color: #714306; font-weight: 650; font-size: .82rem; padding: .24rem .65rem; border-radius: .25rem; }
+h1, h2 { font-family: Georgia, serif; font-weight: 500; letter-spacing: -.035em; line-height: 1.1; }
+h1 { margin: 2.4rem 0 1rem; font-size: clamp(2.2rem, 5vw, 3.6rem); }
+h2 { font-size: 2.1rem; margin: 0 0 1.2rem; }
+h3 { font-size: 1.08rem; margin: 0 0 .65rem; }
+p { max-width: 76ch; margin: .5rem 0 1rem; }
+a, summary { color: #046256; text-underline-offset: .2em; }
+a:hover { text-decoration-thickness: .14em; }
+nav { margin-top: 1.45rem; }
+nav a { color: white; background: #075e54; text-decoration: none; padding: .55rem 1.2rem; border-radius: .35rem; font-weight: 600; }
+nav a:hover { background: #073f39; }
+article, footer { padding-top: 1.8rem; margin-top: 2.2rem; border-top: 2px solid #174b45; }
+section { margin-bottom: 1.5rem; break-inside: avoid; }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
+.pair > div { background: white; padding: 1rem 1.2rem; border: 1px solid #d5deda; border-radius: .45rem; display: flex; flex-direction: column; }
+.pair > div + div { background: #e6f4ee; border-color: #b6d6c6; }
+.pair b { font: bold .94rem ui-monospace, monospace; color: #12594d; }
+.refs { margin-top: auto; font-size: .815rem; gap: .35rem .85rem; }
+ul { padding: 0; }
+ul li { padding: .65rem 0; border-bottom: 1px solid #d0dad4; }
+summary { font-weight: 650; cursor: pointer; }
+code { display: block; font-size: .85rem; margin: .5rem 0; }
+article, code { overflow-wrap: anywhere; }
+@media (max-width: 43rem) {
+  .pair { grid-template-columns: minmax(0, 1fr); }
+  h2 { font-size: 1.8rem; }
+  nav a { padding: .55rem .8rem; }
+}
+@media print {
+  nav { display: none; }
+  article { break-before: page; }
+}
