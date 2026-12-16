@@ -99,6 +99,8 @@ for this skill: it needs no configuration and no knowledge base.
    analyzers it found, with their versions. Tell the user which analyzers were missing and how to install them
    (from the records' reasons) — do not install them. If it notes that tracked files differ from the commit, say
    that the report names the commit but read the working tree.
+   For CMake projects, distinguish package requests and CTest declarations from configuration and
+   observed execution. Keep conditional results qualified. Never run CMake or CTest during a static scan.
    State the profile and surface pending and excluded observations with their reasons. Application profiles
    exclude missing coding-agent instructions. An empty tracked file still fails. Missing CLI manifests,
    CLI or mobile benchmarks, and library or mobile runtime pins need context. A missing web-service

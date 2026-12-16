@@ -35,6 +35,10 @@ jobs:
         id: desktop
         run: |
           python scripts/build_app_review.py --output "$RUNNER_TEMP/expected"
+          # A development ZIP must not ship before the install page pins this exact release.
+          read -r digest archive < "$RUNNER_TEMP"/expected/*.zip.sha256
+          grep -Fq "<code>$archive</code>" site/public/index.html
+          grep -Fq "id=\"zip-sha\">$digest</code>" site/public/index.html
           echo "checksum=$(cat "$RUNNER_TEMP"/expected/*.zip.sha256)" >> "$GITHUB_OUTPUT"
 
   ci:

@@ -15,7 +15,12 @@ Starting with the v1.6.0 release workflow, look for `HGA-App-Review-1.0.3.zip` a
 For this version the reviewed ZIP digest is
 `b28f5d4c80d65cd35c4933cf30bc34788223fa35201ec41b7186cccb67eef3f7`.
 Use the release asset directly. The GitHub-generated source archive contains the full repository.
-If the release is pending, build from the reviewed checkout or use the Actions artifact below.
+
+Candidate: `HGA-App-Review-1.0.4.zip` · SHA-256 `7ba90bec56000e100219bb74c74f08b6bc8d59e5d4e1521b232c34c16e79628c`
+
+The candidate adds [static CMake and CTest checks](cmake-review.md). Use the Actions artifact or
+build from this revision. The public verifier still checks the released 1.0.3 ZIP. When testing the
+candidate, substitute its version in the installation steps below and verify this digest locally.
 
 Run `python3 scripts/build_app_review.py --output /tmp/hga-desktop` from the repository root.
 On Windows use `py -3 scripts/build_app_review.py --output "$env:TEMP\hga-desktop"`.

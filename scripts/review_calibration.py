@@ -17,7 +17,21 @@ BASE = {
     "library": {"pyproject.toml": '[project]\nname = "units"', "src/units.py": "def cm(m): return m * 100"},
     "web-service": {"package.json": '{"name":"api"}', "server.js": "require('http').createServer().listen(8000)"},
     "mobile": {"build.gradle.kts": "android { compileSdk = 35 }", "MainActivity.kt": "class MainActivity : Activity()"},
+    "desktop": {
+        "main.cpp": '#include <QApplication>\nint main(int argc, char **argv) { QApplication a(argc, argv); return 0; }\n',
+        "README.md": '# Local test fixture\nQt6 and CMake are required.\n',
+    },
 }
+QT = """cmake_minimum_required(VERSION 3.22)
+project(Sample LANGUAGES CXX)
+find_package(Qt6 REQUIRED COMPONENTS Widgets)
+add_executable(sample main.cpp)
+target_link_libraries(sample PRIVATE Qt6::Widgets)
+enable_testing()
+add_test(NAME starts COMMAND sample -platform offscreen)
+"""
+MANIFEST = "architecture.dependency_manifest"
+TESTS = "functionality.tests_exist"
 CRED = "security.credential_patterns"
 BENCH = "performance.benchmarks_exist"
 PIN = "reliability.runtime_pinned"
@@ -53,6 +67,17 @@ CASES = [
     ("mobile-4", TRACK, False, "No analytics SDK", {}),
     ("mobile-5", PIN, False, "Platform SDK in Gradle", {}),
     ("mobile-6", BENCH, True, "Missing startup benchmark for launch target", {}),
+    ("desktop-1", MANIFEST, False, "Qt Widgets package request", {"CMakeLists.txt": QT}),
+    ("desktop-2", TESTS, False, "Qt offscreen test declaration", {"CMakeLists.txt": QT}),
+    ("desktop-3", TESTS, False, "Test behind a build option",
+     {"CMakeLists.txt": "if(BUILD_TESTING)\n  add_test(NAME unit COMMAND check)\nendif()"}),
+    ("desktop-4", MANIFEST, True, "Commented package request", {"CMakeLists.txt": "# find_package(Qt6)"}),
+    ("desktop-5", TESTS, True, "Disabled registration", {"CMakeLists.txt": "if(OFF)\nadd_test(unit check)\nendif()"}),
+    ("desktop-6", TESTS, True, "Testing enabled without a test", {"CMakeLists.txt": "enable_testing()"}),
+    ("desktop-7", MANIFEST, False, "Computed package name",
+     {"CMakeLists.txt": "set(pkg Qt6)\nfind_package(${pkg})"}),
+    ("desktop-8", TESTS, False, "Computed test name",
+     {"CMakeLists.txt": "set(id unit)\nadd_test(NAME ${id} COMMAND check)"}),
 ]
 
 
@@ -89,7 +114,7 @@ def measure(approvals=None):
             ctx = dict(repo=Path(tmp), files=list(files), tracked_set=set(files),
                        texts=list(files.items()), sources=review.sources(list(files)))
             row = review.SCRIPT_CHECKS[check](ctx, catalog[check])
-            review.apply_profile(row, profile, set(files))
+            review.apply_profile(row, "generic" if profile == "desktop" else profile, set(files))
         status = "excluded" if row.get("applicable") is False else row["status"]
         rows.append(Observation(case, profile, check, intent, alert, status, digest, bool(approved)))
     ids = {row.case for row in rows}
@@ -118,6 +143,9 @@ def markdown(rows):
         "still fail. CLI dependency manifests and benchmarks, library runtime pins, and mobile runtime pins and "
         "benchmarks need additional context when absent. Missing web-service benchmarks remain alerts. "
         "The generic default keeps the original presence checks.", "",
+        "Desktop is a fixture group using the generic profile. Its proposed labels concern source declarations only. "
+        "A conditional declaration counts as present. Computed names require further assessment. "
+        "See the [before/after comparison](cmake-review.md) for the baseline and limits.", "",
         "| Profile | Precision | Decision coverage | False alerts | Misses | Pending (positive) | Excluded |",
         "|---|---|---|---|---|---|---|",
     ]

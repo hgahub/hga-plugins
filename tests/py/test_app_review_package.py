@@ -31,12 +31,17 @@ def test_reproducible_desktop_package(tmp_path):
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     assert archive.with_suffix(".zip.sha256").read_text() == f"{digest}  {archive.name}\n"
     install = (ROOT / "site/public/index.html").read_text(encoding="utf-8")
-    assert archive.name in install and f'id="zip-sha">{digest}</code>' in install
+    if archive.name in install:
+        assert f'id="zip-sha">{digest}</code>' in install
+    else:
+        # A development build must have a separate reviewed pin. The tag workflow requires the public pin.
+        guide = (ROOT / "docs/app-review-desktop.md").read_text(encoding="utf-8")
+        assert f"Candidate: `{archive.name}` · SHA-256 `{digest}`" in guide
     skill = "skills/app-review/"
     with zipfile.ZipFile(archive) as z:
         assert z.namelist() == sorted([
             "plugin.json", "LICENSE", "PRIVACY.md", "assets/logo.png", "assets/icon.svg", skill + "SKILL.md",
-            *(skill + "scripts/" + name for name in ("app_review.py", "live_check.py", "review.py", "windows_job.py")),
+            *(skill + "scripts/" + name for name in ("app_review.py", "cmake_checks.py", "live_check.py", "review.py", "windows_job.py")),
             *(skill + "assets/" + name for name in ("checks.json", "hu.json", "report.css", "report.js", "report.schema.json")),
         ])
         manifest = json.loads(z.read("plugin.json"))
@@ -84,7 +89,8 @@ def test_installed_strict_workflow(desktop, tmp_path, monkeypatch):
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     run("git", "init", "-q", repo)
     (repo / "README.md").write_text("# Example\n", encoding="utf-8")
-    run("git", "-C", repo, "add", "README.md")
+    (repo / "CMakeLists.txt").write_text("find_package(Qt6)\nenable_testing()\nadd_test(unit runner)\n", encoding="utf-8")
+    run("git", "-C", repo, "add", "README.md", "CMakeLists.txt")
     run("git", "-C", repo, "-c", "user.name=Test", "-c", "user.email=t@example.org", "commit", "-qm", "example")
     result = json.loads(desktop("run", repo, "--timeout", "15", "--other", "--",
                                 sys.executable, "-c", "print(7 * 6)"))
@@ -95,6 +101,9 @@ def test_installed_strict_workflow(desktop, tmp_path, monkeypatch):
     desktop("assemble", scan, "-o", report)
     desktop("validate", report, script="app_review.py")
     data = json.loads(report.read_bytes())
+    checks = {r["check_id"]: r for r in data["checks"]}
+    assert checks["architecture.dependency_manifest"]["status"] == checks["functionality.tests_exist"]["status"] == "ok"
+    assert checks["functionality.tests_pass"]["status"] == "not_assessed"
     assert data["skill_version"] == json.loads((ROOT / "distribution/app-review/plugin.json").read_bytes())["version"]
     assert data["language"] == "hu" and len(data["checks"]) == len(json.loads(desktop("catalog", "--json"))["checks"])
     desktop("publish", report, "--repo", repo, "--json", expected=2)

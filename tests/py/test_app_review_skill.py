@@ -1232,3 +1232,131 @@ def test_locale_does_not_change_findings_or_evidence(tmp_path, gitenv):
     assert not any(delta[k] for k in ("new", "fixed", "reassessed", "evidence_changed"))
     by_id(hu)["security.credential_patterns"]["title"] = "changed"
     assert rv.strict_errors(repo, hu, scan, [])
+
+
+def test_cmake_declarations_are_only_source_evidence(tmp_path, gitenv):
+    repo = make_repo(tmp_path / "qt", {
+        "CMakeLists.txt": """project(Sample LANGUAGES CXX)
+FiNd_PaCkAgE(
+    Qt6 REQUIRED COMPONENTS Widgets)
+enable_testing()
+if(BUILD_TESTING)
+  add_test(NAME starts
+           COMMAND sample -platform offscreen)
+endif()
+file(WRITE "configured" "must never run")
+""",
+        "main.cpp": "int main() { return 0; }",
+    })
+    scan = rv.scan(repo, "en", False, strict=True)
+    records = by_id(scan)
+    deps = records["architecture.dependency_manifest"]
+    tests = records["functionality.tests_exist"]
+    assert deps["status"] == tests["status"] == "ok"
+    assert deps["evidence"] == [rv.ev_file("CMakeLists.txt", 2)]
+    assert tests["evidence"] == [rv.ev_file("CMakeLists.txt", 6), rv.ev_file("CMakeLists.txt", 4)]
+    assert "Conditional" in tests["summary"] and "does not verify configuration or execution" in tests["summary"]
+    assert records["hidden_functions.tracking_sdk"]["status"] == "not_assessed"
+    assert not rv.list_commands(repo) and not (repo / "configured").exists()
+    for lang in ("en", "hu"):
+        report, errors, _ = rv.assemble(scan, [], lang)
+        assert not errors and not rv.strict_errors(repo, report, scan, [])
+        rows = by_id(report)
+        for cid in ("functionality.tests_pass", "functionality.build_succeeds", "performance.tests_duration"):
+            assert rows[cid]["status"] == "not_assessed"
+        if lang == "hu":
+            assert "feltételes" in rows["functionality.tests_exist"]["summary"]
+            assert "nem ellenőriztük" in rows["architecture.dependency_manifest"]["summary"]
+
+
+@pytest.mark.parametrize("text,dependency,tests", [
+    ("# find_package(Foo)\n#[==[\nadd_test(unit runner)\n]==]", "failed", "failed"),
+    ('message("find_package(Foo)")\nset(doc [=[\nadd_test(fake exe)\n]=])', "failed", "failed"),
+    ("enable_testing()", "failed", "failed"),
+    ("if(FALSE)\n find_package(Qt6)\n if(BUILD_TESTING)\n add_test(unit runner)\n endif()\nendif()", "failed", "failed"),
+    ("if(ON)\nelse()\nadd_test(fake exe)\nendif()", "failed", "failed"),
+    ("if(0)\nelseif(ON)\nADD_TEST(unit runner)\nelse()\nfind_package(Qt6)\nendif()", "failed", "ok"),
+    ("if(ON)\nreturn()\nendif()\nfind_package(Qt6)\nadd_test(unit runner)", "not_assessed", "not_assessed"),
+    ("if(OFF)\nreturn()\nendif()\nfind_package(Qt6)\nadd_test(unit runner)", "ok", "ok"),
+    ("find_package(Qt6)\nif(OPTION)\nif(ON)\nreturn()\nendif()\nendif()\nadd_test(unit runner)", "ok", "not_assessed"),
+    ("if(OPTION)\nreturn()\nelse()\nfind_package(Qt6)\nendif()\nadd_test(unit runner)", "ok", "not_assessed"),
+    ("if(FALSE)\nelseif(ON)\nreturn()\nendif()\nfind_package(Qt6)\nadd_test(unit runner)", "not_assessed", "not_assessed"),
+    ("function(f)\nif(ON)\nreturn()\nendif()\nendfunction()\nfind_package(Qt6)\nadd_test(unit runner)", "ok", "ok"),
+    ("find_package(${LIBRARY})\nadd_test(NAME ${name} COMMAND runner)", "not_assessed", "not_assessed"),
+    ("find_package(Qt6 ${VERSION} REQUIRED)\nadd_test(NAME unit COMMAND $<TARGET_FILE:t>)", "ok", "not_assessed"),
+    ("macro(reg)\nfind_package(Qt6)\nadd_test(unit runner)\nendmacro()", "not_assessed", "not_assessed"),
+    ("if(${option})\nadd_test(unit runner)\nendif()", "failed", "not_assessed"),
+    ("find_package(Qt6)\nadd_test(NAME t)", "ok", "not_assessed"),
+    ("if(ON)\nfind_package(Qt6)\nadd_test(unit runner)", "not_assessed", "not_assessed"),
+    ("#[[ never closed\nfind_package(Qt6)\nadd_test(unit runner)", "not_assessed", "not_assessed"),
+    ("cmake_language(EVAL CODE \"find_package(Qt6)\")", "not_assessed", "not_assessed"),
+])
+def test_cmake_controls(text, dependency, tests):
+    path = "tests/CMakeLists.txt"
+    ctx = dict(files=[path, "main.cpp"], texts=[(path, text)], sources=["main.cpp"], tracked_set={path})
+    assert rv.check_manifest(ctx, {"check_id": "architecture.dependency_manifest"})["status"] == dependency
+    assert rv.check_tests_exist(ctx, {"check_id": "functionality.tests_exist"})["status"] == tests
+
+
+def test_cmake_unreadable_vendored_and_independent_evidence(tmp_path, gitenv):
+    repo = make_repo(tmp_path / "mixed", {
+        "main.cpp": "int main() {}",
+        "CMakeLists.txt": "bad\x00input",
+        "vendor/pkg/CMakeLists.txt": "find_package(Qt6)\nadd_test(unit runner)",
+    })
+    data = rv.scan(repo, "hu", False, strict=True)
+    hu, errors, _ = rv.assemble(data, [])
+    assert not errors and not rv.strict_errors(repo, hu, data, [])
+    for cid in ("architecture.dependency_manifest", "functionality.tests_exist"):
+        assert by_id(hu)[cid]["status"] == "not_assessed"
+        assert "nem dönthetők el" in by_id(hu)[cid]["reason"]
+    for path in ("package.json", "test_real.py"):
+        (repo / path).write_text("{}", encoding="utf-8")
+    subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+    rows = by_id(rv.scan(repo, "en", False))
+    assert rows["architecture.dependency_manifest"]["status"] == rows["functionality.tests_exist"]["status"] == "ok"
+
+
+@pytest.mark.parametrize("command", [
+    "ctest --output-on-failure",
+    "/usr/bin/ctest --output-on-failure",
+    "'/opt/CMake Tools/ctest' --test-dir build",
+    r'"C:\Program Files\CMake\bin\ctest.exe" --output-on-failure',
+    r"C:\CMake\bin\CTEST.EXE --output-on-failure",
+])
+def test_ctest_summary_needs_matching_approved_receipt(command):
+    output = "100% tests passed, 0 tests failed out of 2"
+    assert rv.test_counts(output) is None
+    ev = {"kind": "command", "command": command, "output": output, "exit_code": 0, "duration_s": 1}
+    counts = rv.test_counts(output, ev["command"])
+    assert counts == {"passed": 2, "failed": 0}
+    assert rv.test_counts("67% tests passed, 1 tests failed out of 3", "ctest.exe") == {"passed": 2, "failed": 1}
+    receipt = {"snapshot": "head", "kind": "test", "result": ev, "counts": counts}
+    row = {"check_id": "functionality.tests_pass", "status": "ok"}
+    assert rv.command_problem(row, ev, [], "head")
+    assert rv.command_problem(row, ev, [receipt], "other")
+    assert not rv.command_problem(row, ev, [receipt], "head")
+
+
+@pytest.mark.parametrize("command,output", [
+    ("ctest -N", "100% tests passed, 0 tests failed out of 1"),
+    ('ctest "-N"', "100% tests passed, 0 tests failed out of 1"),
+    ('/usr/bin/ctest "unterminated', "1 passed"),
+    (r'"C:\Program Files\CMake\bin\ctest.exe" "--show-only=json-v1"', "1 passed"),
+    ("/usr/bin/ctest && other", "100% tests passed, 0 tests failed out of 1"),
+    ("/usr/bin/ctest | other", "1 passed"),
+    ("/usr/bin/notctest", "100% tests passed, 0 tests failed out of 1"),
+    ("echo /usr/bin/ctest", "100% tests passed, 0 tests failed out of 1"),
+    ("ctest --show-only=json-v1", "100% tests passed, 0 tests failed out of 1"),
+    ("ctest", "Total Tests: 2"),
+    ("ctest", "1 passed"),
+    ("ctest", "100% tests passed, 0 tests failed out of 0"),
+    ("ctest", "100% tests passed, 1 tests failed out of 4"),
+    ("ctest", "50% tests passed, 0 tests failed out of 2"),
+    ("ctest", "0% tests passed, 4 tests failed out of 1"),
+    ("ctest", "100% tests passed, 0 tests failed out of 1\nThe following tests did not run:"),
+    ("ctest", "***Skipped\n100% tests passed, 0 tests failed out of 1"),
+    ("ctest", "100% tests passed, 0 tests failed out of 2\n100% tests passed, 0 tests failed out of 1"),
+])
+def test_ctest_uncertain_execution_is_not_a_pass(command, output):
+    assert rv.test_counts(output, command) is None

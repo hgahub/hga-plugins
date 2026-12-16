@@ -24,3 +24,9 @@ def test_approval_is_bound_to_the_label_and_fixture():
         with pytest.raises(ValueError):
             measure({key: {"sha256": digest, "source": source}})
     assert measure({row.case: {"sha256": row.digest, "source": "test reference"}})[0].approved
+
+
+def test_desktop_calibration_distinguishes_false_alerts_from_abstentions():
+    rows = [r for r in pilot["measure"]({}) if r.profile == "desktop"]
+    assert [(r.alert, r.status) for r in rows] == (
+        [(False, "ok")] * 3 + [(True, "failed")] * 3 + [(False, "not_assessed")] * 2)

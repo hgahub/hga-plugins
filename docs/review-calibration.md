@@ -8,12 +8,15 @@ Precision counts correct alerts among failures. Decision coverage counts passes 
 
 Explicit application profiles exclude absent coding-agent instructions. Tracked but unusable instructions still fail. CLI dependency manifests and benchmarks, library runtime pins, and mobile runtime pins and benchmarks need additional context when absent. Missing web-service benchmarks remain alerts. The generic default keeps the original presence checks.
 
+Desktop is a fixture group using the generic profile. Its proposed labels concern source declarations only. A conditional declaration counts as present. Computed names require further assessment. See the [before/after comparison](cmake-review.md) for the baseline and limits.
+
 | Profile | Precision | Decision coverage | False alerts | Misses | Pending (positive) | Excluded |
 |---|---|---|---|---|---|---|
 | cli | 1/1 (100%) | 2/6 (33%) | 0 | 0 | 3 (0) | 1 |
 | library | 2/3 (67%) | 5/6 (83%) | 1 | 0 | 1 (0) | 0 |
 | web-service | 4/4 (100%) | 6/6 (100%) | 0 | 0 | 0 (0) | 0 |
 | mobile | 2/2 (100%) | 4/6 (67%) | 0 | 0 | 2 (1) | 0 |
+| desktop | 3/3 (100%) | 6/8 (75%) | 0 | 0 | 2 (0) | 0 |
 
 The masking test deliberately keeps a realistic token visible to the scanner. A filename alone cannot establish that a token is synthetic. The mobile startup target is known to the labeller but cannot be inferred from the file list.
 
@@ -43,3 +46,11 @@ The masking test deliberately keeps a realistic token visible to the scanner. A 
 | mobile-4 | hidden_functions.tracking_sdk | No analytics SDK | no | ok | yes | `be73fccc4fa0c5e45a98f9217cb0720b77e8e39d5f01023961a7a66e49202742` |
 | mobile-5 | reliability.runtime_pinned | Platform SDK in Gradle | no | not_assessed | yes | `eaaa29a30306c07dbe18bf74671526f7406a46f2b4f44ae545f45130c92ac3df` |
 | mobile-6 | performance.benchmarks_exist | Missing startup benchmark for launch target | yes | not_assessed | yes | `fc5377b0de0ed7d19fe03a6a0f7481d06aabf18faf1e0d6c32550060ccb1625f` |
+| desktop-1 | architecture.dependency_manifest | Qt Widgets package request | no | ok | no | `5a9c01d94e7f7bfb4c0882345de417efbce74261c7b2a566a06f3edb3708ae1e` |
+| desktop-2 | functionality.tests_exist | Qt offscreen test declaration | no | ok | no | `01c69d1f2dd5b124b4322f6b56db854d1f48bcb12a1175f50557f2d6ab718b70` |
+| desktop-3 | functionality.tests_exist | Test behind a build option | no | ok | no | `28a3a6c4a84826a27d0d6e0a1bb75dcda069f4025f21a11d0852c79739ad7a4a` |
+| desktop-4 | architecture.dependency_manifest | Commented package request | yes | failed | no | `8e1ed9274af7e73c226ab81914c1709016d980219b973bddd12577d1bbac1423` |
+| desktop-5 | functionality.tests_exist | Disabled registration | yes | failed | no | `aee7c4d61b89d4420e8ac4f0f32978aeb18b71ab2842b537435227d055ea9612` |
+| desktop-6 | functionality.tests_exist | Testing enabled without a test | yes | failed | no | `38643a2888371e1f5a40fb41cc11c35297ca338dc37eb5b3a2e4c2e61df725b4` |
+| desktop-7 | architecture.dependency_manifest | Computed package name | no | not_assessed | no | `4e14c9e6dffc4ec59ce580e21b7ca2cc78a6374588283a806cbc4a5e1d596153` |
+| desktop-8 | functionality.tests_exist | Computed test name | no | not_assessed | no | `2cae88a356bf896a4a86988f808b5358e749c086d656330bdc397584d8bd0f84` |

@@ -59,3 +59,19 @@ def test_publish_verified_assets(tmp_path, mode):
     assert ("release create" in calls) == (mode == "new")
     if mode in ("existing", "new", "drift"):
         assert "release download" in calls
+
+
+@pytest.mark.parametrize("mode", ["matches", "wrong-version", "wrong-digest"])
+def test_tag_requires_published_desktop_pin(tmp_path, mode):
+    workflow = (ROOT / ".github/workflows/release.yml").read_text()
+    step = workflow.split("      - name: Compute expected Desktop checksum from the tag", 1)[1]
+    guard = step[step.index("read -r digest archive"):step.index('echo "checksum=')]
+    (tmp_path / "expected").mkdir()
+    (tmp_path / "expected/app.zip.sha256").write_text(f"{'a' * 64}  {ASSET}\n")
+    site = tmp_path / "site/public"
+    site.mkdir(parents=True)
+    name = ASSET if mode != "wrong-version" else "other.zip"
+    digest = ("b" if mode == "wrong-digest" else "a") * 64
+    (site / "index.html").write_text(f'<code>{name}</code><code id="zip-sha">{digest}</code>')
+    result = subprocess.run(["bash", "-ec", guard], cwd=tmp_path, env=dict(os.environ, RUNNER_TEMP=str(tmp_path)))
+    assert (result.returncode == 0) == (mode == "matches")
