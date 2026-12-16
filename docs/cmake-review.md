@@ -21,6 +21,8 @@ Results from other supported ecosystems remain available.
 The [reader](../plugins/hga/skills/app-review/scripts/cmake_checks.py) recognizes command names
 case-insensitively and skips line and bracket comments, quoted strings inside other commands and
 bracket arguments. It tracks local literal branches and labels simple variable guards as conditional.
+After a possible early return, later declarations in the same file remain unresolved, even after
+the enclosing conditional ends. Declarations in alternative branches are evaluated separately.
 It does not evaluate variables, presets, platform conditions, function calls, directory reachability
 or whether declarations in different files are active together. A declaration in a module does not
 prove the module was loaded. The test name and command must be simple literals. Computed identities,
@@ -30,7 +32,8 @@ pending. Unrelated custom commands can hide additional dependencies or tests. Ge
 
 Use only an explicitly approved test command in a trusted, disposable environment. Review the
 actual tests first. They can launch applications. HGA never suggests running a discovered CMake
-command automatically. For a direct `ctest` or `ctest.exe` invocation, the receipt parser checks
+command automatically. For a direct `ctest` or `ctest.exe` invocation, including a full path or
+a quoted executable path containing spaces, the receipt parser checks
 the captured output tail for a single English summary. Ambiguous, empty, skipped or listing-only
 results cannot establish a pass. Output is local evidence and cannot authenticate the test program.
 

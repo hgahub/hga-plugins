@@ -1276,6 +1276,12 @@ file(WRITE "configured" "must never run")
     ("if(FALSE)\n find_package(Qt6)\n if(BUILD_TESTING)\n add_test(unit runner)\n endif()\nendif()", "failed", "failed"),
     ("if(ON)\nelse()\nadd_test(fake exe)\nendif()", "failed", "failed"),
     ("if(0)\nelseif(ON)\nADD_TEST(unit runner)\nelse()\nfind_package(Qt6)\nendif()", "failed", "ok"),
+    ("if(ON)\nreturn()\nendif()\nfind_package(Qt6)\nadd_test(unit runner)", "not_assessed", "not_assessed"),
+    ("if(OFF)\nreturn()\nendif()\nfind_package(Qt6)\nadd_test(unit runner)", "ok", "ok"),
+    ("find_package(Qt6)\nif(OPTION)\nif(ON)\nreturn()\nendif()\nendif()\nadd_test(unit runner)", "ok", "not_assessed"),
+    ("if(OPTION)\nreturn()\nelse()\nfind_package(Qt6)\nendif()\nadd_test(unit runner)", "ok", "not_assessed"),
+    ("if(FALSE)\nelseif(ON)\nreturn()\nendif()\nfind_package(Qt6)\nadd_test(unit runner)", "not_assessed", "not_assessed"),
+    ("function(f)\nif(ON)\nreturn()\nendif()\nendfunction()\nfind_package(Qt6)\nadd_test(unit runner)", "ok", "ok"),
     ("find_package(${LIBRARY})\nadd_test(NAME ${name} COMMAND runner)", "not_assessed", "not_assessed"),
     ("find_package(Qt6 ${VERSION} REQUIRED)\nadd_test(NAME unit COMMAND $<TARGET_FILE:t>)", "ok", "not_assessed"),
     ("macro(reg)\nfind_package(Qt6)\nadd_test(unit runner)\nendmacro()", "not_assessed", "not_assessed"),
@@ -1311,10 +1317,17 @@ def test_cmake_unreadable_vendored_and_independent_evidence(tmp_path, gitenv):
     assert rows["architecture.dependency_manifest"]["status"] == rows["functionality.tests_exist"]["status"] == "ok"
 
 
-def test_ctest_summary_needs_matching_approved_receipt():
+@pytest.mark.parametrize("command", [
+    "ctest --output-on-failure",
+    "/usr/bin/ctest --output-on-failure",
+    "'/opt/CMake Tools/ctest' --test-dir build",
+    r'"C:\Program Files\CMake\bin\ctest.exe" --output-on-failure',
+    r"C:\CMake\bin\CTEST.EXE --output-on-failure",
+])
+def test_ctest_summary_needs_matching_approved_receipt(command):
     output = "100% tests passed, 0 tests failed out of 2"
     assert rv.test_counts(output) is None
-    ev = {"kind": "command", "command": "ctest --output-on-failure", "output": output, "exit_code": 0, "duration_s": 1}
+    ev = {"kind": "command", "command": command, "output": output, "exit_code": 0, "duration_s": 1}
     counts = rv.test_counts(output, ev["command"])
     assert counts == {"passed": 2, "failed": 0}
     assert rv.test_counts("67% tests passed, 1 tests failed out of 3", "ctest.exe") == {"passed": 2, "failed": 1}
@@ -1327,6 +1340,13 @@ def test_ctest_summary_needs_matching_approved_receipt():
 
 @pytest.mark.parametrize("command,output", [
     ("ctest -N", "100% tests passed, 0 tests failed out of 1"),
+    ('ctest "-N"', "100% tests passed, 0 tests failed out of 1"),
+    ('/usr/bin/ctest "unterminated', "1 passed"),
+    (r'"C:\Program Files\CMake\bin\ctest.exe" "--show-only=json-v1"', "1 passed"),
+    ("/usr/bin/ctest && other", "100% tests passed, 0 tests failed out of 1"),
+    ("/usr/bin/ctest | other", "1 passed"),
+    ("/usr/bin/notctest", "100% tests passed, 0 tests failed out of 1"),
+    ("echo /usr/bin/ctest", "100% tests passed, 0 tests failed out of 1"),
     ("ctest --show-only=json-v1", "100% tests passed, 0 tests failed out of 1"),
     ("ctest", "Total Tests: 2"),
     ("ctest", "1 passed"),

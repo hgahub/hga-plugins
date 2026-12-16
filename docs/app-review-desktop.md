@@ -16,7 +16,7 @@ For this version the reviewed ZIP digest is
 `b28f5d4c80d65cd35c4933cf30bc34788223fa35201ec41b7186cccb67eef3f7`.
 Use the release asset directly. The GitHub-generated source archive contains the full repository.
 
-Candidate: `HGA-App-Review-1.0.4.zip` · SHA-256 `83566440cdfa179ea3d0cacd5f196d4ecb4b359d24ac9733ac53c68e95747738`
+Candidate: `HGA-App-Review-1.0.4.zip` · SHA-256 `7ba90bec56000e100219bb74c74f08b6bc8d59e5d4e1521b232c34c16e79628c`
 
 The candidate adds [static CMake and CTest checks](cmake-review.md). Use the Actions artifact or
 build from this revision. The public verifier still checks the released 1.0.3 ZIP. When testing the

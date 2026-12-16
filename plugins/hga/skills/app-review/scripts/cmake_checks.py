@@ -97,32 +97,43 @@ def declarations(text):
         return [Declaration("unknown", 1, "unknown")]
     stack, found = [], []
     state = "direct"
+    may_return = False
     try:
         for name, line, args in _calls(text.lstrip("\ufeff")):
             if name == "if":
                 active, remaining = _condition(args)
-                stack.append((name, state, remaining))
+                stack.append((name, state, remaining, may_return))
+                may_return = False
                 state = _combine(state, active)
             elif name in ("else", "elseif"):
                 if not stack or stack[-1][0] != "if" or stack[-1][2] is None:
                     raise ValueError
-                _, outer, available = stack.pop()
+                _, outer, available, outer_return = stack.pop()
                 active, remaining = _condition(args) if name == "elseif" else ("direct", None)
-                stack.append(("if", outer, _combine(available, remaining) if remaining else None))
+                stack.append(("if", outer, _combine(available, remaining) if remaining else None, outer_return))
                 state = _combine(outer, _combine(available, active))
             elif name in ("function", "macro", "foreach", "while"):
-                stack.append((name, state, None))
+                stack.append((name, state, None, may_return))
+                may_return = False
                 state = _combine(state, "unknown")
             elif name in ("endif", "endfunction", "endmacro", "endforeach", "endwhile"):
                 if not stack or stack[-1][0] != name[3:]:
                     raise ValueError
-                _, state, _ = stack.pop()
+                block, state, _, outer_return = stack.pop()
+                # A return can bypass the rest of the file, but not a sibling
+                # branch. Defining a function or macro does not execute its body.
+                if block in ("function", "macro"):
+                    may_return = False
+                if may_return:
+                    state = _combine(state, "unknown")
+                may_return = may_return or outer_return
             elif state != "off":
                 if name in _COMMANDS:
                     found.append(Declaration(name, line, state if _supported(name, args) else "unknown"))
                 elif name == "include" and args[:1] == ["CTest"]:
-                    found.append(Declaration("enable_testing", line, "conditional"))
+                    found.append(Declaration("enable_testing", line, _combine(state, "conditional")))
                 elif name in ("cmake_language", "return"):
+                    may_return = True
                     state = "unknown"
                     found.append(Declaration("unknown", line, "unknown"))
         if stack:

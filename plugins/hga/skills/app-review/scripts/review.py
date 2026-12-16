@@ -1740,9 +1740,16 @@ RUN_TYPES = {"functionality.tests_pass": "test", "performance.tests_duration": "
 def test_counts(output: str, command: str = "") -> Optional[dict]:
     """Recognize common test summaries. Unknown formats must not silently pass."""
     text = re.sub(r"\x1b\[[0-9;]*m", "", output)
-    if re.match(r"(?i)^ctest(?:\.exe)?(?:\s|$)", command):
+    # Normalize Windows separators before shlex can consume them as escapes.
+    # Only the first word identifies the runner, never a wrapper's argument.
+    try:
+        words = shlex.split(command.replace("\\", "/")) if "ctest" in command.lower() else []
+    except ValueError:
+        return None
+    if words and words[0].rsplit("/", 1)[-1].lower() in ("ctest", "ctest.exe"):
         # A CTest listing, nested runner output or a skipped test cannot prove a complete run.
-        if re.search(r"[;&|<>$\r\n]|\s(?:-N|--show-only)(?:[=\s]|$)", command):
+        if re.search(r"[;&|<>$`\r\n]", command) or any(
+                arg.partition("=")[0] in ("-N", "--show-only") for arg in words[1:]):
             return None
         summaries = re.findall(r"(?m)^(\d{1,3})% tests passed, (\d{1,9}) tests failed out of (\d{1,9})\s*$", text)
         if len(summaries) != 1 or re.search(r"(?i)\b(?:skipped|not run|did not run|disabled)\b", text):
