@@ -1,7 +1,9 @@
-"""Offline release pilot. Synthetic Git responses only, including hostile source text."""
+"""Offline release pilot with synthetic inputs and a local bare Git fixture."""
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 import pytest
@@ -14,6 +16,53 @@ RELEASES = [r for pair in pilot.PAIRS.values() for r in pair]
 
 def draft():
     return {key: dict.fromkeys(fields, "A & B") for key, fields in pilot.template().items()}
+
+
+def test_real_git_ignores_parent_repository(tmp_path, monkeypatch):
+    """Use a real annotated tag so an object-store override cannot hide behind a stub."""
+    for key in list(os.environ):
+        if key.startswith("GIT_"):
+            monkeypatch.delenv(key)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig"))
+    for role in ("AUTHOR", "COMMITTER"):
+        monkeypatch.setenv(f"GIT_{role}_NAME", "Fixture")
+        monkeypatch.setenv(f"GIT_{role}_EMAIL", "fixture@example.test")
+
+    repo = tmp_path / "3.6.0.git"
+    repo.mkdir()
+
+    def git(*args, data=b"", cwd=repo):
+        return subprocess.check_output(["git", "-C", str(cwd), *args], input=data).decode().strip()
+
+    git("init", "-q", "--bare", "--template=")
+    package = b'{"name":"prettier","version":"3.6.0","bin":"./bin/prettier.cjs"}'
+    blob = git("hash-object", "-w", "--stdin", data=package)
+    tree = git("mktree", data=f"100644 blob {blob}\tpackage.json\n".encode())
+    commit = git("commit-tree", tree, "-m", "fixture")
+    git("tag", "-a", "3.6.0", "-m", "fixture", commit)
+    release = pilot.Release(pilot.CLI, "3.6.0", git("rev-parse", "refs/tags/3.6.0"), commit)
+    monkeypatch.setattr(pilot, "references", lambda r: {"build": [("package.json", 1, 1)]})
+    expected = pilot.inspect_release(tmp_path, release)
+
+    empty = tmp_path / "other objects"
+    empty.mkdir()
+    for key in ("GIT_OBJECT_DIRECTORY", "GIT_COMMON_DIR"):
+        with monkeypatch.context() as override:
+            override.setenv(key, str(empty))
+            assert pilot.inspect_release(tmp_path, release) == expected
+            assert os.environ[key] == str(empty)
+
+    # A tag with no local objects must not borrow its missing evidence from the parent.
+    missing = tmp_path / "missing"
+    other = missing / repo.name
+    other.mkdir(parents=True)
+    git("init", "-q", "--bare", "--template=", cwd=other)
+    monkeypatch.setenv("GIT_ALTERNATE_OBJECT_DIRECTORIES", str(repo / "objects"))
+    git("update-ref", "refs/tags/3.6.0", release.tag_id, cwd=other)
+    assert git("rev-parse", "--verify", "refs/tags/3.6.0^{commit}", cwd=other) == commit
+    with pytest.raises(subprocess.CalledProcessError):
+        pilot.inspect_release(missing, release)
 
 
 @pytest.fixture
@@ -37,6 +86,7 @@ def objects(monkeypatch):
         assert args[:3] == ["git", "--no-replace-objects", "--git-dir"]
         assert args[4:6] in (["cat-file", "blob"], ["rev-parse", "--verify"])
         assert kwargs["env"]["GIT_ALLOW_PROTOCOL"] == ""
+        assert kwargs["env"]["GIT_NO_LAZY_FETCH"] == "1"
         assert not kwargs.get("shell")
         return objects[args[-1]].encode()
 

@@ -87,11 +87,17 @@ def references(release):
 def inspect_release(folder, release):
     """Read pinned Git objects only. Never check out a file, run a filter or import a target."""
     repo = folder / (release.tag + ".git")
+    # --git-dir alone does not isolate a bare clone from the caller's object store.
+    env = os.environ.copy()
+    for key in ("GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY",
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_QUARANTINE_PATH", "GIT_GRAFT_FILE", "GIT_SHALLOW_FILE"):
+        env.pop(key, None)
+    env.update(GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="")
 
     def git(*args):
         return subprocess.check_output(
             ["git", "--no-replace-objects", "--git-dir", str(repo), *args],
-            stderr=subprocess.DEVNULL, timeout=20, env=dict(os.environ, GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL=""),
+            stderr=subprocess.DEVNULL, timeout=20, env=env,
         ).decode("utf-8")
 
     ref = "refs/tags/" + release.tag
