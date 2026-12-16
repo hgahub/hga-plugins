@@ -1,4 +1,5 @@
 """Exercise the installed, offline entry point with synthetic schema-1 exports only."""
+import codecs
 import json
 import os
 from pathlib import Path
@@ -21,8 +22,10 @@ PRIVATE = "private-session-do-not-export"
 
 def write(root, name, data, windows=False):
     root.mkdir(exist_ok=True, parents=True)
-    (root / (name + ".json")).write_text(json.dumps(data, indent=2).replace("\n", "\r\n" if windows else "\n"),
-                                        encoding="utf-8-sig" if windows else "utf-8")
+    # Keep both export formats independent of the test runner's native newlines.
+    with (root / (name + ".json")).open("w", encoding="utf-8-sig" if windows else "utf-8",
+                                       newline="\r\n" if windows else "\n") as stream:
+        json.dump(data, stream, indent=2)
 
 
 @pytest.fixture
@@ -58,6 +61,15 @@ def exports(tmp_path, monkeypatch):
     write(root, "future", dict(record, schema=2))
     write(root, "bool", dict(record, schema=True))
     return root
+
+
+def test_export_bytes_match_platform_formats(exports):
+    mac = (exports / "team/mac/one.json").read_bytes()
+    windows = (exports / "team/win/windows.json").read_bytes()
+    assert mac.startswith(b"{\n") and b"\r" not in mac
+    assert windows.startswith(codecs.BOM_UTF8 + b"{\r\n")
+    content = windows.replace(b"\r\n", b"")
+    assert b"\r" not in content and b"\n" not in content
 
 
 def run(*args, ok=True):
