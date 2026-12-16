@@ -3,6 +3,7 @@ import { encode, isDisclosureName, platforms } from "../public/disclosure.mjs";
 
 const day = 86_400_000;
 const maxAge = 90 * day;
+const submissionWindow = 60_000;
 const slug = /^[a-z0-9][a-z0-9.-]{0,62}$/;
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 const proofKeys = [
@@ -163,6 +164,9 @@ function sweep(kv, grants, now) {
       else kv.delete(key);
     }
   }
+  for (const [key, times] of kv.list({ prefix: "quota:" })) {
+    if (times.every((at) => now >= at + submissionWindow)) kv.delete(key);
+  }
   for (const [key, event] of kv.list({ prefix: "event:" })) {
     if (now < event.at + maxAge) break; // keys start with the 13-digit epoch time
     kv.delete(key);
@@ -187,6 +191,12 @@ function submit(kv, grants, actor, input, now) {
   const key = "release:" + proof.id;
   const record = kv.get(key) ?? { proof, current: null, pending: null };
   requireThat(!record.pending && input.replaces === (record.current?.id ?? null), 409);
+
+  // Charge only accepted revisions, atomically with the release and its audit event.
+  const quota = "quota:" + actor;
+  const recent = (kv.get(quota) ?? []).filter((at) => now < at + submissionWindow);
+  requireThat(recent.length < 5, 429);
+  kv.put(quota, [...recent, now]);
   const pending = {
     id: crypto.randomUUID(),
     replaces: input.replaces,
@@ -295,6 +305,9 @@ export async function handle(request, storage, env, clock = Date.now) {
     const { pathname, search } = new URL(request.url);
     requireThat(!search);
     requireThat(method === "GET" || method === "POST", 405);
+    if (method === "POST" && (pathname === "/submissions" || pathname.endsWith("/approve"))) {
+      requireThat(env.PUBLICATION_INTAKE === "approved-v1", 503);
+    }
     const actor = await actorFor(request, actors);
     const body = method === "POST" ? await bodyOf(request) : null;
     const now = clock();

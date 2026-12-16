@@ -58,6 +58,7 @@ function fixture() {
   }
   const env = {
     PUBLICATION_MODE: "maintainer-reviewed-v1",
+    PUBLICATION_INTAKE: "approved-v1",
     PUBLICATION_TRUST: JSON.stringify({ credentials, proofs: [proof] }),
   };
   let time = start;
@@ -97,6 +98,7 @@ function fixture() {
 test("the prototype ships disabled and missing or ambiguous trust fails closed", async () => {
   const config = JSON.parse(readFileSync(new URL("./registry/wrangler.jsonc", import.meta.url)));
   assert.equal(config.vars.PUBLICATION_MODE, "disabled");
+  assert.equal(config.vars.PUBLICATION_INTAKE, "closed");
   assert.equal(config.workers_dev, false);
   assert.equal(config.preview_urls, false);
   const f = fixture();
@@ -122,6 +124,57 @@ test("the prototype ships disabled and missing or ambiguous trust fails closed",
     await f.send("/submissions", "alice", submission, 503);
   }
   assert.equal(f.stored(), "[]");
+});
+
+test("closing intake blocks even authorized publication but preserves safety actions", async () => {
+  const f = fixture();
+  const current = await f.publish();
+  const correction = { ...submission, replaces: current };
+  const { id } = await f.send("/submissions", "alice", correction);
+  for (const setting of [undefined, "true", "closed"]) {
+    f.env.PUBLICATION_INTAKE = setting;
+    await f.send("/submissions", "alice", correction, 503);
+    await f.send("/reports/" + id + "/approve", "moderator", {}, 503);
+    assert.equal((await f.send("/reports/" + current)).id, current);
+  }
+  await f.send("/reports/" + current + "/feedback", null, { reason: "privacy" });
+  await f.send("/reports/" + current + "/withdraw", "alice", {});
+  f.env.PUBLICATION_INTAKE = "approved-v1";
+  await f.send("/reports/" + id + "/approve", "moderator", {}, 404);
+  assert.deepEqual(await f.send("/reports"), []);
+  const replacement = await f.publish();
+  f.env.PUBLICATION_INTAKE = "closed";
+  await f.send("/reports/" + replacement + "/remove", "moderator", {});
+  assert.deepEqual(await f.send("/reports"), []);
+});
+
+test("only accepted revisions count against a rolling publisher limit across releases", async () => {
+  const f = fixture();
+  const first = await f.publish();
+  const correction = { ...submission, replaces: first };
+  f.advance(30_000);
+  for (let i = 0; i < 4; i++) {
+    await f.send("/submissions", "alice", submission, 409);
+    const { id } = await f.send("/submissions", "alice", correction);
+    await f.send("/reports/" + id + "/withdraw", "alice", {});
+  }
+  const grant = { ...proof, id: "another", build: "222" };
+  const trust = JSON.parse(f.env.PUBLICATION_TRUST);
+  trust.proofs.push(grant);
+  f.env.PUBLICATION_TRUST = JSON.stringify(trust);
+  const another = { ...submission, proof: grant.id, disclosure: projectV2(original, grant) };
+  await f.send("/submissions", "alice", another, 429);
+  await f.send("/reports/" + first + "/withdraw", "alice", {});
+  await f.send("/submissions", "alice", submission, 429);
+  await extraRelease(f, { app: "second.app", publisher: "bob" });
+  const history = await f.send("/history", "alice");
+  assert.equal(history.filter((e) => e.action === "consented-submission").length, 5);
+  f.advance(30_000);
+  await f.send("/submissions", "alice", another);
+  await f.send("/submissions", "alice", submission, 429);
+  f.advance(60_000);
+  f.sweep();
+  assert.doesNotMatch(f.stored(), /quota:/);
 });
 
 test("proofs reject names that cannot be encoded in a disclosure", async () => {
