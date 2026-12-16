@@ -71,6 +71,7 @@ else:
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import app_review as engine  # noqa: E402  (the report engine, next to this file)
+import cmake_checks  # noqa: E402
 
 if os.name == "nt":
     import windows_job
@@ -300,11 +301,76 @@ def find_named(files: list[str], pattern: str, dirs: tuple = ("", ".github", "do
     return [f for f in files if parent(f) in dirs and rx.fullmatch(base(f))]
 
 
+def cmake_file(rel: str) -> bool:
+    return base(rel) == "CMakeLists.txt" or rel.endswith(".cmake")
+
+
+def cmake_signals(ctx: dict) -> list:
+    if "cmake" not in ctx:
+        texts = {path: text for path, text in ctx["texts"] if cmake_file(path)}
+        ctx["cmake"] = [
+            (path, decl) for path in ctx["files"]
+            if cmake_file(path) and not vendored(path) and base(path) not in ("CTestTestfile.cmake", "cmake_install.cmake")
+            and "CMakeFiles" not in path.split("/")
+            for decl in cmake_checks.declarations(texts.get(path))
+        ]
+    return ctx["cmake"]
+
+
+CMAKE_HU = {
+    "CMake declares find_package.": "A CMake-fájlban find_package deklaráció van.",
+    "CMake conditionally declares find_package.": "A find_package deklaráció feltételes.",
+    "Package resolution was not verified.": "A csomag feloldását nem ellenőriztük.",
+    "CTest test declared with add_test.": "Az add_test CTest-tesztet deklarál.",
+    "Conditional CTest test declared with add_test.": "Az add_test feltételes CTest-tesztet deklarál.",
+    "Testing directive found.": "A tesztelést engedélyező utasítás található a forrásban.",
+    "Conditional testing directive found.": "A tesztelést feltételesen engedélyező utasítást találtunk.",
+    "No supported testing directive found.": "Nem találtunk felismert engedélyező utasítást.",
+    "This declaration does not verify configuration or execution.": "A deklaráció nem igazolja a konfigurálást vagy a futtatást.",
+    "Cannot resolve CMake dependency declarations statically.": "A CMake függőségdeklarációi statikusan nem dönthetők el.",
+    "Cannot resolve CTest declarations statically.": "A CTest deklarációi statikusan nem dönthetők el.",
+}
+
+
+def cmake_check(ctx: dict, c: dict, command: str) -> Optional[dict]:
+    signals = cmake_signals(ctx)
+    if not signals:
+        return None
+
+    def best(name):
+        for state in ("direct", "conditional"):
+            for path, decl in signals:
+                if decl.command == name and decl.state == state:
+                    return state, ev_file(path, decl.line)
+        return None, None
+
+    state, evidence = best(command)
+    if not state:
+        if any(d.command in (command, "unknown") and d.state == "unknown" for _, d in signals):
+            reason = ("Cannot resolve CTest declarations statically." if command == "add_test" else
+                      "Cannot resolve CMake dependency declarations statically.")
+            return record(c, "not_assessed", reason=reason, confidence="medium")
+        return None
+    conditional = state == "conditional"
+    if command == "find_package":
+        summary = "CMake conditionally declares find_package." if conditional else "CMake declares find_package."
+        return record(c, "ok", summary + " Package resolution was not verified.", [evidence], confidence="medium")
+    enabled, directive = best("enable_testing")
+    summary = "Conditional CTest test declared with add_test." if conditional else "CTest test declared with add_test."
+    configuration = {None: "No supported testing directive found.", "direct": "Testing directive found.",
+                     "conditional": "Conditional testing directive found."}
+    return record(c, "ok", summary + " " + configuration[enabled] + " This declaration does not verify configuration or execution.",
+                  [evidence, directive] if directive else [evidence], confidence="medium")
+
+
 def check_manifest(ctx: dict, c: dict) -> dict:
     manifests = [f for f in ctx["files"] if is_manifest(f)]
     if manifests:
         return record(c, "ok", f"{len(manifests)} dependency manifest(s): {', '.join(manifests[:5])}",
                       [ev_file(m) for m in manifests[:5]])
+    cmake = cmake_check(ctx, c, "find_package")
+    if cmake:
+        return cmake
     if not ctx["sources"]:
         return record(c, "not_assessed", reason="No source file is tracked, so there is nothing to declare.")
     return record(c, "failed", f"{len(ctx['sources'])} source file(s) are tracked, but no dependency manifest.",
@@ -585,7 +651,10 @@ def node_test_target(ctx: dict) -> Optional[str]:
 
 
 def check_tests_exist(ctx: dict, c: dict) -> dict:
-    found = [f for f in ctx["files"] if not vendored(f) and (
+    cmake = cmake_check(ctx, c, "add_test")
+    if cmake and cmake["status"] == "ok":
+        return cmake
+    found = [f for f in ctx["files"] if not vendored(f) and not cmake_file(f) and (
         TEST_FILE.fullmatch(base(f)) or any(p in ("test", "tests", "__tests__", "spec") for p in f.split("/")[:-1]))]
     if not found:
         target = node_test_target(ctx)
@@ -594,6 +663,8 @@ def check_tests_exist(ctx: dict, c: dict) -> dict:
                           [ev_file("package.json"), ev_file(target)], confidence="medium")
     if found:
         return record(c, "ok", f"{len(found)} test file(s), e.g. {', '.join(found[:3])}", [ev_file(f) for f in found[:3]])
+    if cmake:
+        return cmake
     if not ctx["sources"]:
         return record(c, "not_assessed", reason="No source file is tracked.")
     return record(c, "failed", "No tracked test file matched the supported patterns.",
@@ -1426,6 +1497,8 @@ def localize_hu(out: dict, c: dict, messages: dict) -> None:
     if out.get("fix") == c.get("fix") and item["fix"]:
         out["fix"] = item["fix"]
     reason = out.get("reason", "")
+    if reason in CMAKE_HU:
+        out["reason"] = CMAKE_HU[reason]
     if reason in HU_REASONS:
         out["reason"] = HU_REASONS[reason]
     if c["decided_by"] not in ("script", "tool"):
@@ -1449,6 +1522,10 @@ def localize_hu(out: dict, c: dict, messages: dict) -> None:
         out["reason"] = reason.replace(" failed (", " hibát jelzett (", 1).replace("exit ", "kilépési kód ")
     summary = out.get("summary")
     if summary:
+        sentences = re.split(r"(?<=\.) ", summary)
+        if all(s in CMAKE_HU for s in sentences):
+            out["summary"] = " ".join(CMAKE_HU[s] for s in sentences)
+            return
         status = out["status"]
         if status == "not_assessed" and cid == "security.credential_patterns":
             out["summary"] = "Az idézett tesztadatok kézi ellenőrzést igényelnek."
@@ -1660,9 +1737,22 @@ RUN_TYPES = {"functionality.tests_pass": "test", "performance.tests_duration": "
              "functionality.build_succeeds": "build", "performance.benchmarks_run": "bench"}
 
 
-def test_counts(output: str) -> Optional[dict]:
+def test_counts(output: str, command: str = "") -> Optional[dict]:
     """Recognize common test summaries. Unknown formats must not silently pass."""
     text = re.sub(r"\x1b\[[0-9;]*m", "", output)
+    if re.match(r"(?i)^ctest(?:\.exe)?(?:\s|$)", command):
+        # A CTest listing, nested runner output or a skipped test cannot prove a complete run.
+        if re.search(r"[;&|<>$\r\n]|\s(?:-N|--show-only)(?:[=\s]|$)", command):
+            return None
+        summaries = re.findall(r"(?m)^(\d{1,3})% tests passed, (\d{1,9}) tests failed out of (\d{1,9})\s*$", text)
+        if len(summaries) != 1 or re.search(r"(?i)\b(?:skipped|not run|did not run|disabled)\b", text):
+            return None
+        percent, failed, total = map(int, summaries[0])
+        if not total or failed > total or percent > 100 or (percent == 100) != (failed == 0):
+            return None
+        if abs(percent * total - 100 * (total - failed)) > total:
+            return None
+        return {"passed": total - failed, "failed": failed}
     passed = re.findall(r"\b(\d+) passed\b", text)
     failures = re.findall(r"\b(\d+) (?:failed|errors?)\b", text)
     if passed or failures:
@@ -1693,7 +1783,7 @@ def run_receipt(repo: Path, args) -> dict:
         raise UsageError("checkout changed during the command, no receipt issued")
     receipt = {"snapshot": before, "kind": kind, "result": ev}
     if kind == "test":
-        receipt["counts"] = test_counts(ev["output"])
+        receipt["counts"] = test_counts(ev["output"], ev["command"])
     try:
         with dest.open("x", encoding="utf-8") as f:
             json.dump(receipt, f, indent=2)
@@ -1714,7 +1804,7 @@ def command_problem(rec: dict, ev: dict, receipts: list, fingerprint: str) -> Op
     if ev["duration_s"] < 0 or not math.isfinite(ev["duration_s"]):
         return "invalid duration"
     if kind == "test":
-        counts = test_counts(ev.get("output", ""))
+        counts = test_counts(ev.get("output", ""), ev.get("command", ""))
         if "counts" not in receipt or counts != receipt["counts"]:
             return "missing or inconsistent test counts"
         if not counts or not sum(counts.values()):

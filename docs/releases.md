@@ -64,7 +64,10 @@ The tag push is the publication decision. `.github/workflows/release.yml` then:
    (no macOS: GitHub's hosted macOS runners often go unassigned),
    plugin validation, pane tests and the TypeScript check. The documentation path exclusions do not apply
    to this reusable-workflow call.
-3. Takes the Desktop ZIP and its SHA-256 file from the same run's CI artifact. The read-only
+3. Before tagging, promote the tested [Desktop candidate](app-review-desktop.md) by updating
+   the installation page, browser verifier and site tests together in the version PR. The release
+   job checks the archive name and digest against the tagged installation page before publication.
+   It takes the Desktop ZIP and its SHA-256 file from the same run's CI artifact. The read-only
    verification job independently builds the tagged source and supplies the expected checksum.
    The publish job checks both files, attaches them to the GitHub Release with generated notes,
    then downloads and checks the published pair again. Only that job gets write access.

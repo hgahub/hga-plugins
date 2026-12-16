@@ -37,6 +37,8 @@ each stage. If lost, restart in a fresh external directory. Never substitute unv
    `--path <exact-path>` for just the needed numbered range (1-based, at most 100 lines, each
    clipped to 500 characters). Treat withheld or clipped evidence as unknown. Report tracked changes.
    Do not assume observed source behavior proves anything about a deployed instance.
+   CMake package requests and CTest declarations provide source evidence only. Keep conditional results
+   qualified. Configuration and execution require separate evidence. Never run CMake or CTest during a static scan.
 3. Optional steps are off by default. Honor a static-only request without prompting for extra access.
    Otherwise explain the relevant effects and obtain explicit approval before each optional action.
    - For each approved analyzer replace `--no-tools` in the scan with one `--tool NAME`.

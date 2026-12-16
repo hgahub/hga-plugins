@@ -17,7 +17,7 @@ FILES = {
     "assets/logo.png": ROOT / "plugins/hga/.claude-plugin/icon.png",
     "skills/app-review/SKILL.md": PACKAGE / "SKILL.md",
 }
-for relative in ("scripts/review.py", "scripts/windows_job.py", "scripts/app_review.py", "scripts/live_check.py",
+for relative in ("scripts/review.py", "scripts/cmake_checks.py", "scripts/windows_job.py", "scripts/app_review.py", "scripts/live_check.py",
                  "assets/checks.json", "assets/hu.json", "assets/report.schema.json", "assets/report.css", "assets/report.js"):
     FILES[(SKILL / relative).as_posix()] = SHARED / relative
 
