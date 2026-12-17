@@ -98,7 +98,7 @@ Use one public static pilot during development. The [Site preflight workflow](..
 bash site/preflight.sh
 ```
 
-The check verifies the public file list, prints SHA-256 hashes, runs both test suites, dry-runs packaging for the pilot, registry and [private staging](registry/staging/README.md) Workers and exercises both registry bundles in disposable Miniflare storage. It uses synthetic data and needs no Cloudflare credentials. A green check does not deploy anything. The public pilot and its live data are never contacted by this workflow.
+The check verifies the public file list, prints SHA-256 hashes, runs the test suites and dry-runs packaging for the pilot, registry, [private staging](registry/staging/README.md) and [invite-only dashboard](dashboard/README.md). It exercises the registry and dashboard bundles in disposable Miniflare storage. Use Node 22.19 or newer. Set `HGA_SITE_BROWSER=1` to include Chrome. Only synthetic data is used. No Cloudflare credentials, live requests or deployments are involved.
 
 ### Release the static pilot
 

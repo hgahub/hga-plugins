@@ -1,0 +1,12 @@
+{
+  "name": "hga-private-dashboard",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-05-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "logpush": false,
+  "d1_databases": [
+    { "binding": "MEMBERS", "database_name": "hga-dashboard-invites", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ]
+}
