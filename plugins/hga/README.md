@@ -432,6 +432,12 @@ No server, account, agent logs, external assets or sync are required. The output
 with repository and model names. Keep it outside shared or synced folders. Browser filters hide other
 views visually but leave them in the file.
 
+For the optional [private snapshot pilot](../../site/dashboard/README.md), pick a single named
+repository and period, open **Prepare a private snapshot**, select metrics and inspect the JSON.
+**Download selection** writes a local file. Only import that file in your invited workspace after
+checking the destination and preview. The dashboard never sends data automatically. The saved
+selection replaces the previous one across devices. Keep downloaded copies private.
+
 The default input is the configured knowledge base's `metrics/`. Use `--input PATH` for a copied folder
 of schema-1 JSON records, preserving one file per run. Flat CSV and JSON chart rows lack the original
 session matching and execution metadata. Use the original records instead. The snapshot fixes open or aborted

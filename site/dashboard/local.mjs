@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { principal } from "./identity.mjs";
+import { snapshotCheck } from "./snapshot-check.mjs";
 
 const script = resolve(process.argv[2]);
 const { Miniflare } = createRequire(script)("miniflare");
@@ -191,7 +192,12 @@ try {
   await check(send(), 403);
   await check(logout(coveForm), 303);
   await check(send(), 403);
+  await check(send("/sync"), 404);
+  await check(send("/sync", { method: "POST", headers: { Origin: origin } }), 404);
+  await snapshotCheck({ mf, script, origin, send, options, invite, key, read, github, google, now });
   await (await mf.getD1Database("MEMBERS")).prepare("DROP TABLE invites").run();
+  await check(send("/sync"), 503);
+  await as(third);
   await check(logout(coveForm), 503);
   assert.equal(outbound, 0, "The dashboard must not make any outbound requests");
   console.log("Private dashboard passed Access, tenant isolation, logout, revocation and host checks");

@@ -14,6 +14,11 @@ export function logoutMarker(actor) {
   return digest(["hga/logout/v1", actor.key, actor.iat]);
 }
 
+// Keep a stale tab from importing into a different session or invitation.
+export function syncMarker(actor, row) {
+  return digest(["hga/sync/v1", actor.key, actor.iat, row.tenant, row.valid_from, row.expires]);
+}
+
 export async function authenticate(access, env) {
   if (!access || !env.ACCESS_AUD || access.aud !== env.ACCESS_AUD) return null;
   const identity = await access.getIdentity();

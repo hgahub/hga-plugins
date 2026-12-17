@@ -2,9 +2,47 @@
 
 This Worker tests the invitation boundary for [#209](https://github.com/hgahub/hga-plugins/issues/209).
 An invited user sees their assigned workspace alias, sign-in provider and sync status.
-Metrics stay in the local HTML dashboard. The Worker has no upload, sync, account-linking,
-public review or MCP endpoints. [#210](https://github.com/hgahub/hga-plugins/issues/210)
-requires a separate decision about private metrics.
+Metrics stay local by default. [#210](https://github.com/hgahub/hga-plugins/issues/210)
+adds a manual, one-snapshot transfer for invited users. The Worker has no account-linking,
+public review, pattern contribution or MCP endpoints.
+
+## Transfer a selection
+
+1. In the [offline dashboard](../../plugins/hga/README.md#offline-dashboard), choose a single named
+   repository and period. Open **Prepare a private snapshot**. Start with no fields selected.
+   Review the exact values, then **Download selection**. The report makes no network requests.
+2. In your private workspace, open **Manage private snapshot**. Choose the JSON file. The browser
+   checks it locally. Confirm the workspace alias and preview before checking consent and choosing
+   **Save once**. This sends only the selected metrics. The file name stays on the device.
+3. Sign in through the same provider on another device. Reload to see the latest selection.
+   **Export JSON** downloads a reusable copy. **Delete snapshot** requires a second click and
+   removes the active copy on all devices. Local files and pages already displayed remain.
+   Neither action authorizes pattern sharing. That requires an independent future opt-in.
+
+The compact JSON object has `schema: 1` and at least one of `runs`, `median_lead_s`,
+`verified_issues` and `multiple_reviews` (runs with at least two review rounds). Values are
+integers from 0 to 2147483647 or `null` for unknown. Omitted fields were not selected.
+The browser and server reject extra keys, duplicate keys, strings, unsupported values and files
+over 512 bytes. Keep the compact output intact. There are no repository or model names, dates,
+prompts, source, logs, device IDs or unrelated account activity. Treat even aggregate counts as private.
+
+### Conflicts, retention and recovery
+
+The invitation stores one selection and its revision. Imports replace the entire selection.
+There is no background polling, history, addition of overlapping counts or automatic merge.
+Repeating an identical save or delete leaves the revision unchanged. For a different value,
+the write checks the current invitation, session cutoff and expected revision atomically.
+An older editor gets 409. Reload, compare and export the saved version if needed before choosing
+the local file again. If a response was lost, reload before retrying. A new login requires a new page.
+
+Access expires with the invitation, at most 24 hours after its start. Writing does not extend it.
+The scheduled handler deletes expired invitation rows including their snapshots. Until cleanup succeeds
+an expired row can remain in D1 but the Worker rejects reads and writes. Deleting a snapshot clears
+the payload and advances the revision. Revoking the invitation deletes the entire row. Never extend or
+reassign an invitation in place. Delete it and issue a new one with a fresh alias.
+There is no user undo. [D1 Time Travel](https://developers.cloudflare.com/d1/platform/limits/)
+can retain previous states for 7 days on Free or 30 days on Paid. Never serve a restored copy.
+Recover by re-enrolling in an empty database and explicitly importing a local export.
 
 ## Reproduce locally
 
@@ -26,10 +64,18 @@ real 303 and a simulated Access 302 without contacting an identity provider.
   retry through the configured team, even though the Worker already denied further dashboard reads.
 - These checks cover Worker behavior. They cannot establish DNS ownership, OAuth client configuration,
   actual Access policy enforcement, IdP response shape or provider-side session revocation.
+- The [snapshot tests](snapshot-check.mjs) exercise racing writes, invalid data, revocation,
+  expiry and manual dispatch of scheduled cleanup. [Two Chrome contexts](sync.browser.mjs)
+  cover the preview, consent, conflict recovery, export and deletion with synthetic data.
+  The local checks do not exercise hosted scheduling or provider backups.
 
 ## Identity and storage
 
-Only `GET /` and same-origin `POST /logout` are accepted on the exact HTTPS origin.
+The exact HTTPS origin serves `GET /` and same-origin `POST /logout`. With the operator
+switch enabled it also serves `GET /sync` and same-origin `POST /sync`. Only the sync page
+allows nonce-bound JavaScript and same-origin fetch. Each POST requires an explicit action,
+the displayed revision and a marker bound to the session and invitation. The server derives
+the workspace from Access and D1 on every request.
 Access owns the sign-in flow. The Worker trusts only the runtime's `ctx.access`, verifies its
 application audience and checks the provider type and configured connection ID on every request.
 No static assets or upstream router Worker may sit between Access and this Worker.
@@ -86,9 +132,15 @@ cost, retention, recovery window and rollback before exposing the service.
    to the single lowercase DNS label in `https://<team>.cloudflareaccess.com`. Verify it against
    the Access organization's authentication domain. A missing or malformed label returns 503
    instead of rendering a dashboard. A valid but incorrect label can still block logout.
-   Leave workers.dev, previews,
-   Worker observability, Logpush and caching disabled. Check account-level logging separately.
+   Leave workers.dev, previews, Worker observability, Logpush and caching disabled.
+   Check account-level logging separately.
    Access audit events and provider infrastructure metadata have their own retention policies.
+   For a separately approved sync pilot, apply [migration 0002](migrations/0002_snapshot.sql)
+   and configure a [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+   every five minutes (`*/5 * * * *`). Verify cleanup with synthetic records before setting the
+   Worker text binding `METRIC_SYNC` to `enabled`. Any other value disables the endpoint.
+   Check for missed cleanup runs. If cleanup fails, disable imports and purge expired rows manually.
+   Keep the trigger until all pilot data is removed. Disabling sync alone does not delete data.
 4. Verify the trusted identity fields privately for each invited tester. Stop if `user_uuid`, `iat`,
    `idp.id` or the expected `github` / `google` type is unavailable. Use the helper above offline
    to compute the key. Insert the digest, a random non-identifying alias and UTC epoch seconds

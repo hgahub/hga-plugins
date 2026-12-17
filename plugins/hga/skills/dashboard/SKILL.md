@@ -34,7 +34,10 @@ cloud artifact refreshed on another host, explain where to run it and stop.
    filters at generation time. Never pull, fetch, upload, read agent transcripts or invoke Data here.
 3. Return a local link and any warnings. The snapshot includes all selected repository and model names.
    Browser filters do not redact it. A missing measurement is unknown. If no records are present, explain
-   how to select a metrics folder. On success or failure stop here.
+   how to select a metrics folder. If asked about private sync, explain that the user can choose
+   one repository and period, open **Prepare a private snapshot** and review a local JSON selection.
+   Only the user should import it in an invited workspace. Never upload the report or records.
+   On success or failure stop here.
 
 ## Claude Code Data workflow
 

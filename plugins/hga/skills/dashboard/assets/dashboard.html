@@ -63,6 +63,10 @@ article:first-child small{color:#c3e6e2}
 #coverage .stats{display:grid;grid-template-columns:1fr 1fr;gap:0 36px}
 summary{cursor:pointer;font-weight:600;color:var(--ink)}
 details p{max-width:86ch;margin-top:10px;color:var(--muted)}
+#transfer label{display:block;margin-top:8px;cursor:pointer}
+#transfer pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:12px;background:var(--paper);border-radius:8px}
+#transfer button{background:var(--teal);color:white;padding:10px 16px}
+#transfer button:disabled{background:#e8eded;color:#52666e;cursor:default}
 footer{margin-top:18px}
 .warning{margin-top:16px;background:#fff6df;border-left:3px solid #d99025;padding:10px 14px}
 [hidden]{display:none!important}
@@ -111,6 +115,16 @@ article strong{font-size:24px}.label{font-size:13px}.label:before{display:none}h
   <section id="coverage"><h2>Cost coverage</h2><small>Estimated USD at API rates. Subscription charges are separate.</small>
     <div class="stats" id="costs"></div><p id="costNote" class="note"></p>
   </section>
+  <details id="transfer">
+    <summary>Prepare a private snapshot</summary>
+    <p>Choose one repository and a period above. Only the values shown below go into the JSON file.
+      No names, dates, source, prompts, logs or other account activity are included. Nothing is uploaded.</p>
+    <div id="choices"></div>
+    <pre id="preview" aria-live="polite"></pre>
+    <button id="save" disabled>Download selection</button>
+    <p>Null means unknown. Keep the file private. To sync once, review it again in your invited HGA workspace.
+      Never upload this HTML report or raw metrics.</p>
+  </details>
 </div>
 <details><summary>How to read these numbers</summary>
   <p>Periods use each run’s local start date, inclusive. Presets end on the last exported day or the specified end date. A missing pause duration counts as zero. P90 is the 90th percentile.</p>
