@@ -1,4 +1,5 @@
 """Reconstruct the frozen path-only pilot from local GitHub tree JSON. No downloads."""
+import hashlib
 import json
 import re
 import sys
@@ -6,10 +7,22 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PILOT = ROOT / "docs/recognize-pilot"
+BASELINE = "3eaaccad2d61293b721492db0898dc567d5c52890a911411e994b312fd57dd7a"
 CHECK = "performance.benchmarks_exist"
 EXT = re.compile(r"\.(py|m?js|ts|go|sh|java|scala|kt|rs|cs|rb|php|lua|jmx|ya?ml)$", re.I)
 FALLBACK = re.compile(r"performance|stress|load[-_]?test|\bperf\b", re.I)
 WORKLOAD = re.compile(r"load[-_]?gen|locust|jmeter|gatling|vegeta|artillery|\b(k6|wrk)\b|\.jmx$", re.I)
+
+
+class PilotError(ValueError):
+    """Diagnostic limited to public identifiers from frozen inputs."""
+
+
+def pinned(path, digest):
+    text = path.read_text(encoding="utf-8")
+    if hashlib.sha256(text.encode()).hexdigest() != digest:
+        raise PilotError(f"Frozen pilot input changed ({path.name})")
+    return text
 
 
 def sample(item, review):
@@ -35,10 +48,11 @@ def freeze(repo, commit, tree, review):
 
 
 def main(directory):
+    cases = json.loads(pinned(PILOT / "baseline.json", BASELINE))
     sys.path.insert(0, str(ROOT / "plugins/hga/skills/app-review/scripts"))
     import review
 
-    for case in json.loads((PILOT / "baseline.json").read_text(encoding="utf-8")):
+    for case in cases:
         tree = json.loads((directory / (case["commit"] + ".json")).read_text(encoding="utf-8"))
         if freeze(case["repo"], case["commit"], tree, review) != case:
             raise ValueError("Baseline drift")

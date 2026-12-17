@@ -2,6 +2,7 @@
 import copy
 import hashlib
 import json
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -45,7 +46,7 @@ def test_frozen_predictions_and_published_scores(pilot):
     assert result["lost"] == [] and len(result["gained"]) == 2
 
 
-def test_no_match_preserves_original_even_when_baseline_is_nonempty(pilot):
+def test_no_match_preserves_original_even_when_baseline_is_nonempty(pilot, monkeypatch):
     case = dict(original=dict(check_id="performance.benchmarks_exist", status="failed"),
                 baseline=["perf.py"], files={"perf.py": "a", "locustfile.py": "b"})
     cards = pilot.library()
@@ -54,9 +55,8 @@ def test_no_match_preserves_original_even_when_baseline_is_nonempty(pilot):
     assert pilot.suggest(case, cards, platform="desktop") == expected
     assert pilot.suggest(case, cards, latency_target=False) == expected
     assert pilot.suggest(case, [c for c in cards if c["id"] != "latency-benchmark"]) == expected
-    expired = pilot.recognize.active_library(pilot.recognize.LIBRARY.read_text(encoding="utf-8"),
-                                              date(2027, 6, 17))
-    assert pilot.suggest(case, expired["patterns"]) == expected
+    monkeypatch.setattr(pilot, "DAY", date(2027, 6, 17))
+    assert pilot.suggest(case, pilot.library()) == expected
     for status in ("ok", "not_assessed"):
         case["original"]["status"] = status
         assert pilot.suggest(case, cards) == expected
@@ -93,10 +93,10 @@ def test_local_bytes_required_even_for_misses(pilot, tmp_path):
     arms, times = pilot.measure([case], labels, tmp_path)
     assert case == before
     assert pilot.report([case], labels, arms, times)["trace"]["fixture"]["new_evidence"] == [hit]
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="line range"):
         pilot.verify(tmp_path, hit, [1, 2])
     (tmp_path / hit).write_bytes(b"fake\n")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="digest mismatch"):
         pilot.batch([case], labels, tmp_path, True)
     store(b"test\n")
     (tmp_path / miss).unlink()
@@ -135,3 +135,75 @@ def test_cohort_rejects_truncation_and_keeps_original_check(monkeypatch):
     assert list(case["files"]) == ["bench.go", "k6/a.js", "stress.py"]
     assert case["original"]["status"] == "ok"
     assert case["baseline"] == ["bench.go", "stress.py"]
+
+
+def test_replay_is_independent_of_live_cards_and_approvals(pilot, monkeypatch, tmp_path):
+    live = pilot.recognize
+    expected = pilot.library()
+    other = tmp_path / "live.json"
+    other.write_text((pilot.PILOT / "cards.json").read_text(encoding="utf-8") + "\n", encoding="utf-8")
+    monkeypatch.setattr(live, "REVIEWED", json.loads((pilot.PILOT / "approvals.json").read_text(encoding="utf-8")))
+    monkeypatch.setattr(live, "LIBRARY", other)
+    assert pilot.library() == expected
+    monkeypatch.setitem(live.REVIEWED, "new-card", "1" * 64)
+    with pytest.raises(ValueError, match="Incomplete library"):
+        live.active_library(other.read_text(encoding="utf-8"), pilot.DAY)
+    assert pilot.library() == expected
+    monkeypatch.setitem(live.REVIEWED, "latency-benchmark", "0" * 64)
+    with pytest.raises(ValueError, match="Unreviewed"):
+        live.active_library(other.read_text(encoding="utf-8"), pilot.DAY)
+    other.write_text("{}", encoding="utf-8")
+    assert pilot.library() == expected
+
+
+def test_reordering_alone_does_not_count_as_a_match(pilot):
+    paths = ["a/stress.py", "z/locust/stress.py"]
+    case = dict(original=dict(check_id="performance.benchmarks_exist", status="failed"),
+                baseline=paths, files=dict.fromkeys(paths))
+    assert pilot.suggest(case, pilot.library()) == pilot.Leads(tuple(paths))
+
+
+def test_cohort_rejects_empty_baseline(tmp_path, monkeypatch):
+    cohort = load("recognize_cohort", str(ROOT / "scripts/recognize_cohort.py"))
+    monkeypatch.setattr(cohort, "PILOT", tmp_path)
+    (tmp_path / "baseline.json").write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError, match="Frozen pilot input"):
+        cohort.main(tmp_path)
+
+
+@pytest.mark.parametrize("filename", ["cards.json", "approvals.json"])
+def test_historical_files_are_independently_pinned(pilot, tmp_path, monkeypatch, filename):
+    for name in ("cards.json", "approvals.json"):
+        (tmp_path / name).write_bytes((pilot.PILOT / name).read_bytes())
+    (tmp_path / filename).write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(pilot, "PILOT", tmp_path)
+    with pytest.raises(ValueError, match=filename):
+        pilot.library()
+
+
+def test_cli_identifies_missing_evidence_without_echoing_local_paths(pilot, tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(sys, "argv", ["recognize_eval.py", "--blobs", str(tmp_path)])
+    with pytest.raises(SystemExit) as exc:
+        pilot.main()
+    assert exc.value.code == 2
+    out, err = capsys.readouterr()
+    assert not out and "Missing or invalid local blob" in err and str(tmp_path) not in err
+
+
+@pytest.mark.parametrize("boutique,sock,useful_a,useful_b", [
+    (False, True, 2, 5), (True, True, 2, 8), (False, False, 0, 3), (True, False, 0, 6),
+])
+def test_manifest_sensitivity_keeps_false_lead_gate_closed(pilot, boutique, sock, useful_a, useful_b):
+    cases, labels = pilot.inputs()
+    arms = [{c["repo"]: pilot.suggest(c, cards) for c in cases} for cards in ([], pilot.library())]
+    # Post-hoc sensitivity only. Change the in-memory labels, never the suggestions.
+    for case in cases:
+        for path, sha in case["files"].items():
+            if path.endswith("/loadgenerator.yaml"):
+                labels[sha]["useful"] = boutique
+            if path.endswith("/loadtest-dep.yaml"):
+                labels[sha]["useful"] = sock
+    a, b = [pilot.score(cases, labels, arm) for arm in arms]
+    assert (a.useful, a.returned, b.useful, b.returned) == (useful_a, 6, useful_b, 16)
+    assert b.false_leads > a.false_leads
+    assert not pilot.proceed(12, 4 + int(sock), 8, a, b, 0)

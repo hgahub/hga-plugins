@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "patterns": [
+    {
+      "id": "partial-handoff",
+      "version": 1,
+      "applicability": {
+        "check_id": "pr_references_issue",
+        "platform": "github",
+        "build_system": "independent",
+        "condition": "A partial pull request should reference an open issue through handoff and resume."
+      },
+      "source": {
+        "review": "https://github.com/hgahub/hga-plugins/pull/192#discussion_r4911738729",
+        "evidence": "https://github.com/hgahub/hga-plugins/blob/444c4f185694527ac4dcab16e430500937cfc7c7/tests/py/test_issue_verify.py#L137-L156"
+      },
+      "hypothesis": "A verifier may apply the full completion rule to partial work and misreport a valid link.",
+      "counterexample": "A reference to a different issue or a closing link in partial mode really is invalid.",
+      "safe_test": "An offline mock compares a correct nonclosing reference with both invalid variants before and after resume.",
+      "expected_evidence": "Only the correct reference passes the link check. Deferred criteria still prevent completion.",
+      "limit": "Link validity alone cannot establish completion.",
+      "valid_from": "2026-12-17",
+      "expires_on": "2027-06-17",
+      "withdrawn_on": null
+    },
+    {
+      "id": "multiline-masking",
+      "version": 1,
+      "applicability": {
+        "check_id": "inspect.masking",
+        "platform": "desktop",
+        "build_system": "independent",
+        "condition": "A local source reader masks sensitive values and supports partial line ranges."
+      },
+      "source": {
+        "review": "https://github.com/hgahub/hga-plugins/pull/196#discussion_r4930438011",
+        "evidence": "https://github.com/hgahub/hga-plugins/blob/4e97728decb3452aac7550f67bba796cb8cf40ae/tests/py/test_app_review_skill.py#L1152-L1166"
+      },
+      "hypothesis": "Slicing before masking may expose a value when the requested range omits its label.",
+      "counterexample": "A single-line control can mask the value and retain harmless neighbors. Refusing every read would also hide the marker.",
+      "safe_test": "Disposable synthetic fixtures compare whole and value-only reads across LF and CRLF with a single-line control.",
+      "expected_evidence": "The marker is absent from output and diagnostics. Split values are refused or masked and the control preserves both neighbors.",
+      "limit": "Local output cannot establish network transmission or complete secret detection.",
+      "valid_from": "2026-12-17",
+      "expires_on": "2027-06-17",
+      "withdrawn_on": null
+    },
+    {
+      "id": "latency-benchmark",
+      "version": 1,
+      "applicability": {
+        "check_id": "performance.benchmarks_exist",
+        "platform": "web-service",
+        "build_system": "independent",
+        "condition": "A service has an explicit latency target and no recognized benchmark."
+      },
+      "source": {
+        "review": "https://github.com/hgahub/hga-plugins/pull/183",
+        "evidence": "https://github.com/hgahub/hga-plugins/blob/92cb1604543ac51dfe49c16955542bdf9b4e5967/docs/review-calibration.md#L26-L38",
+        "cases": ["web-service-4", "web-service-5", "cli-5"]
+      },
+      "hypothesis": "A documented latency target may lack a reproducible measurement.",
+      "counterexample": "A load benchmark may already exist under an unfamiliar name. A local utility without a target may need no benchmark.",
+      "safe_test": "A static comparison of the stated target with existing benchmark descriptions and recorded results leaves project code idle.",
+      "expected_evidence": "A matching workload, latency metric and recorded result can support the target. An absent file alone leaves performance unknown.",
+      "limit": "A recognized benchmark file does not establish that the service meets its target.",
+      "valid_from": "2026-12-17",
+      "expires_on": "2027-06-17",
+      "withdrawn_on": null
+    }
+  ]
+}

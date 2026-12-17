@@ -2,16 +2,17 @@
 
 **NO-GO for [#213](https://github.com/hgahub/hga-plugins/issues/213), 2026-12-17.**
 The assisted search found three additional useful files across two new families.
-Investigating those leads would also require screening seven additional false leads.
-Useful suggestions fell from 33.33% to 31.25%. Both the precision and false-lead
-requirements failed. The trial completed successfully with a negative decision.
+False leads rose from four to eleven under the frozen labels. Their count also
+increased under every alternative deployment-manifest labeling tested below.
+The precision change depends on that labeling. The trial completed successfully
+with a negative decision.
 
 ## What was measured
 
 Given a request to investigate a service latency target, which three files should
 a reviewer open first to find a repeatable HTTP workload? A uses frozen HGA
 filename evidence and a keyword fallback. B adds a path heuristic derived from
-the [latency card](../recognize.json) when the original check failed. The unit
+the [archived latency card](cards.json) when the original check failed. The unit
 is a file worth inspecting. No one ran a load test or measured a service.
 A false lead here is an irrelevant suggestion, never a defect attributed to an app.
 
@@ -37,6 +38,30 @@ pairs. The clock includes local blob verification of suggested paths and B's lib
 load. Python 3.9.6 reproduced the decision, paths and counts. Timings vary with the
 machine and file cache. We did not measure human investigation time.
 
+## How much depends on the labels?
+
+The original review counted two [Sock Shop manifests](https://github.com/microservices-demo/microservices-demo/blob/9dff06fae4981921caec6a62393a6ebfce4b3e3f/deploy/kubernetes/manifests-loadtest/loadtest-dep.yaml#L26-L28)
+that explicitly loop a Locust invocation. It excluded three [Online Boutique manifests](https://github.com/GoogleCloudPlatform/microservices-demo/blob/fd0795a8eb3adc8087d66280e6be2b80ee3f2e0f/kubernetes-manifests/loadgenerator.yaml#L87-L94)
+that supply a frontend address, user count and rate to an image. Either can be
+useful when looking for load settings. The protocol leaves this boundary open.
+
+The following **post-hoc sensitivity check** varies only those five labels in
+memory. Rankings, thresholds and the first result remain frozen.
+
+| Manifests counted as useful | A | B | Precision change | False leads A → B |
+| --- | ---: | ---: | ---: | ---: |
+| Sock Shop only (recorded) | 2/6 | 5/16 | −2.08 pp | 4 → 11 |
+| Both families | 2/6 | 8/16 | +16.67 pp | 4 → 8 |
+| Neither family | 0/6 | 3/16 | +18.75 pp | 6 → 13 |
+| Online Boutique only | 0/6 | 6/16 | +37.50 pp | 6 → 10 |
+
+Every row fails the false-lead rule. B retained all six A paths and added ten,
+so **all ten** additions would have to be useful to avoid increasing the count.
+A future protocol should explicitly budget extra inspections and define whether
+parameterized deployments qualify. QuickPizza browser examples 04–06 count as
+positive for two parallel scenarios each, even though each journey runs once.
+All three are misses in both arms.
+
 ## Audit trail
 
 - [Protocol and frozen A](https://github.com/hgahub/hga-plugins/commit/17ff397772e89c1ad0b996973ecbec364f38b27d)
@@ -51,6 +76,10 @@ machine and file cache. We did not measure human investigation time.
   Labels are a single static assessment by the implementing agent, without
   independent adjudication or blinding. The evaluator checks the bytes and ranges.
   It cannot establish the correctness of that judgment.
+- [Cards](cards.json) and [approval fingerprints](approvals.json) preserve the
+  reviewed state of the pilot on its fixed date. The replay verifies both files
+  independently of later live curation. Historical approvals do not authorize
+  current suggestions. Use the [live loader](../recognize.md) for those.
 - [First result](result.json) stores numerator/denominator pairs, baseline and
   assisted paths, match status and extra verified blob IDs. Each baseline row is
   the unmodified output of the path-only check. Its built-in listing summary
@@ -107,7 +136,6 @@ python3 -m pytest -q tests/py/test_recognize_eval.py
 
 The first command reconstructs A from the pinned trees. The second requires all
 33 blobs, rejects mismatches before scoring and writes a new comparison only to
-stdout. Missing evidence is an error, distinct from a measured NO-GO. Use the
-original checkout if the library changes. CI can replay the rankings and counts
-against the recorded labels and test verification with synthetic bytes. A full
-source replay requires the separate local objects.
+stdout. Missing evidence is an error, distinct from a measured NO-GO. CI can
+replay the rankings and counts against the recorded labels and test verification
+with synthetic bytes. A full source replay requires the separate local objects.

@@ -10,24 +10,20 @@ from time import perf_counter_ns
 from typing import NamedTuple
 
 import recognize
-from recognize_cohort import CHECK, PILOT, WORKLOAD
+from recognize_cohort import BASELINE, CHECK, PILOT, WORKLOAD, PilotError, pinned
 
 REFERENCE = "058c553b31c5d13db8dce5325c9bb92294691582935ce241e0beaa0e48378153"
 PAIRS = 31
 DAY = date(2026, 12, 17)
-BASELINE = "3eaaccad2d61293b721492db0898dc567d5c52890a911411e994b312fd57dd7a"
+APPROVALS = "2a8a035d502f1c6920caeff1e555360460f5634b77b3acb4554f885d8294aef2"
 CARDS = "f0f8f060502cb243c2c9ea07ca9d22b706c153db0518d999736658b7f929edfd"
 
 
-def pinned(path, digest):
-    text = path.read_text(encoding="utf-8")
-    if hashlib.sha256(text.encode()).hexdigest() != digest:
-        raise ValueError("Frozen pilot input changed")
-    return text
-
-
 def library():
-    return recognize.active_library(pinned(recognize.LIBRARY, CARDS), DAY)["patterns"]
+    # Freeze both sides of the original trust decision, independent of later curation.
+    raw = pinned(PILOT / "cards.json", CARDS)
+    approved = json.loads(pinned(PILOT / "approvals.json", APPROVALS))
+    return recognize._validated_library(raw, DAY, approved)["patterns"]
 
 
 class Leads(NamedTuple):
@@ -48,7 +44,7 @@ def suggest(case, cards, *, platform="web-service", latency_target=True):
             continue
         extra = [path for path in sorted(case["files"]) if WORKLOAD.search(path)]
         paths = tuple(dict.fromkeys(extra + list(baseline.paths)))[:3]
-        if paths != baseline.paths:
+        if any(path not in baseline.paths for path in paths):
             return Leads(paths, card["id"])
     return baseline
 
@@ -78,7 +74,7 @@ def inputs():
     blobs = [sha for case in cases for sha in case["files"].values()]
     if (len({case["repo"].casefold() for case in cases}) != len(cases)
             or len(set(blobs)) != len(blobs) or set(blobs) != set(labels)):
-        raise ValueError("Family overlap or incomplete reference")
+        raise PilotError("Family overlap or incomplete reference")
     return cases, labels
 
 
@@ -86,11 +82,13 @@ def verify(directory, sha, lines):
     # Only IDs from the pinned manifest are used as filenames.
     source = directory / sha
     if source.is_symlink() or not source.is_file() or source.stat().st_size > 256 * 1024:
-        raise ValueError("Missing or invalid local evidence")
+        raise PilotError(f"Missing or invalid local blob {sha}")
     raw = source.read_bytes()
     actual = hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest()
-    if actual != sha or not 1 <= lines[0] <= lines[1] <= len(raw.splitlines()):
-        raise ValueError("Evidence digest or line range mismatch")
+    if actual != sha:
+        raise PilotError(f"Evidence digest mismatch for {sha}")
+    if not 1 <= lines[0] <= lines[1] <= len(raw.splitlines()):
+        raise PilotError(f"Invalid evidence line range for {sha}")
 
 
 def batch(cases, labels, directory, assisted):
@@ -117,7 +115,7 @@ def measure(cases, labels, directory):
             current = batch(cases, labels, directory, arm)
             times[arm].append(perf_counter_ns() - start)
             if current != expected[arm]:
-                raise ValueError("Unstable suggestions")
+                raise PilotError("Unstable suggestions")
     return expected, [median(samples) / len(cases) / 1_000_000 for samples in times]
 
 
@@ -169,6 +167,8 @@ def main():
     try:
         cases, labels = inputs()
         result = report(cases, labels, *measure(cases, labels, args.blobs))
+    except PilotError as exc:
+        parser.error(f"Incomplete pilot. {exc}")
     except (OSError, ValueError):
         parser.error("Incomplete pilot. Verify frozen inputs and local evidence.")
     print(json.dumps(result, indent=2))
