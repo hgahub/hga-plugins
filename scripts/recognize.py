@@ -85,6 +85,11 @@ def _active(pattern, today):
 
 def active_library(raw, today):
     """Validate the entire snapshot before returning any active records."""
+    return _validated_library(raw, today, REVIEWED)
+
+
+def _validated_library(raw, today, reviewed):
+    """Use only approvals supplied by trusted code, never by the card file."""
     data = json.loads(raw, object_pairs_hook=_unique)
     if (not isinstance(data, dict) or set(data) != {"schema", "patterns"}
             or type(data["schema"]) is not int or data["schema"] != 1
@@ -93,12 +98,12 @@ def active_library(raw, today):
     by_id = {}
     for pattern in data["patterns"]:
         key = pattern.get("id") if isinstance(pattern, dict) else None
-        if (not isinstance(key, str) or key in by_id or key not in REVIEWED
-                or fingerprint(pattern) != REVIEWED[key]):
+        if (not isinstance(key, str) or key in by_id or key not in reviewed
+                or fingerprint(pattern) != reviewed[key]):
             raise ValueError("Unreviewed or duplicate pattern")
         _validate_record(pattern)
         by_id[key] = pattern
-    if by_id.keys() != REVIEWED.keys():
+    if by_id.keys() != reviewed.keys():
         raise ValueError("Incomplete library")
     return {"schema": 1, "patterns": [by_id[k] for k in sorted(by_id) if _active(by_id[k], today)]}
 
