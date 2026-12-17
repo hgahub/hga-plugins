@@ -78,6 +78,9 @@ Entry points for setting up the plugin, starting work and inspecting results.
   eleven dimensions, with evidence, into an interactive report in its `.hga/app-review/` folder, and hands the
   critical findings to `/hga:intent`; no hga setup needed.
 
+The [D.A.R.T. Recognize library](docs/recognize.md) is a local experiment for maintainers.
+It lists testing hypotheses with sources and counterexamples and leaves report findings unchanged.
+
 #### Model-invoked
 
 Helpers Claude can use within a workflow. You can also invoke either command directly.
