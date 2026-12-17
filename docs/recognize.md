@@ -21,8 +21,9 @@ Use the loader for current records. The source file may include retired records.
 | [Latency benchmark](review-calibration.md) | The [approved fixtures](review-approvals.json) for the benchmark check flag a service missing a benchmark (web-service-4) and pass a recognized benchmark (web-service-5). | With no target, cli-5 stays unassessed. The labels cover presence and applicability. Testing actual latency or looking for an unfamiliar benchmark goes beyond these fixtures. |
 
 The source reviews and fixture approvals cover their original cases. The new generalizations
-are subject to repository review here. They have no measured effectiveness on other projects.
-Keep these families out of the held-out evaluation in [#212](https://github.com/hgahub/hga-plugins/issues/212).
+are subject to repository review here. Only the latency mapping has been evaluated on other projects.
+The [held-out pilot](recognize-pilot/README.md) excluded these families. Its latency
+lookup found more workloads but produced too many false leads to justify a public API.
 
 ## Schema 1 and moderation
 

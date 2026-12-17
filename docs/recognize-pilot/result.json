@@ -1,0 +1,183 @@
+{
+  "decision": "NO-GO",
+  "as_of": "2026-12-17",
+  "baseline_sha256": "3eaaccad2d61293b721492db0898dc567d5c52890a911411e994b312fd57dd7a",
+  "reference_sha256": "058c553b31c5d13db8dce5325c9bb92294691582935ce241e0beaa0e48378153",
+  "library_sha256": "f0f8f060502cb243c2c9ea07ca9d22b706c153db0518d999736658b7f929edfd",
+  "no_match": [
+    8,
+    12
+  ],
+  "baseline": {
+    "useful_per_returned": [
+      2,
+      6
+    ],
+    "useful_per_slot": [
+      2,
+      36
+    ],
+    "verified_families": [
+      1,
+      12
+    ],
+    "missed_families": [
+      4,
+      5
+    ],
+    "missed_files": [
+      10,
+      12
+    ],
+    "false_leads": [
+      4,
+      6
+    ]
+  },
+  "assisted": {
+    "useful_per_returned": [
+      5,
+      16
+    ],
+    "useful_per_slot": [
+      5,
+      36
+    ],
+    "verified_families": [
+      3,
+      12
+    ],
+    "missed_families": [
+      2,
+      5
+    ],
+    "missed_files": [
+      7,
+      12
+    ],
+    "false_leads": [
+      11,
+      16
+    ]
+  },
+  "gained": [
+    "aws-containers/retail-store-sample-app",
+    "spring-projects/spring-petclinic"
+  ],
+  "lost": [],
+  "timing": {
+    "pairs": 31,
+    "families_per_batch": 12,
+    "baseline_ms_per_family": 0.035305583333333335,
+    "assisted_ms_per_family": 0.11410075
+  },
+  "trace": {
+    "GoogleCloudPlatform/microservices-demo": {
+      "baseline": [],
+      "assisted": [
+        "helm-chart/templates/loadgenerator.yaml",
+        "kubernetes-manifests/loadgenerator.yaml",
+        "kustomize/base/loadgenerator.yaml"
+      ],
+      "match": "latency-benchmark",
+      "new_evidence": []
+    },
+    "aws-containers/retail-store-sample-app": {
+      "baseline": [],
+      "assisted": [
+        "src/load-generator/helpers.js",
+        "src/load-generator/scenario.yml",
+        "src/load-generator/scripts/run-docker.sh"
+      ],
+      "match": "latency-benchmark",
+      "new_evidence": [
+        "797adeeb07a11ea6e0d22209bae97a6ef82c8e71",
+        "935e7cd35e34589038e18508169d2cafc872bc2d"
+      ]
+    },
+    "Azure-Samples/aks-store-demo": {
+      "baseline": [],
+      "assisted": [],
+      "match": "no-match",
+      "new_evidence": []
+    },
+    "dotnet/eShop": {
+      "baseline": [],
+      "assisted": [],
+      "match": "no-match",
+      "new_evidence": []
+    },
+    "spring-projects/spring-petclinic": {
+      "baseline": [],
+      "assisted": [
+        "src/test/jmeter/petclinic_test_plan.jmx"
+      ],
+      "match": "latency-benchmark",
+      "new_evidence": [
+        "21007dddc29f1cfedae690cb98bd4d6aca69728e"
+      ]
+    },
+    "grafana/quickpizza": {
+      "baseline": [],
+      "assisted": [
+        "k6/browser/01.basic.js",
+        "k6/browser/02.cookies.js",
+        "k6/browser/03.thresholds.js"
+      ],
+      "match": "latency-benchmark",
+      "new_evidence": []
+    },
+    "stefanprodan/podinfo": {
+      "baseline": [],
+      "assisted": [],
+      "match": "no-match",
+      "new_evidence": []
+    },
+    "microservices-demo/microservices-demo": {
+      "baseline": [
+        "deploy/kubernetes/helm-chart/templates/loadtest-dep.yaml",
+        "deploy/kubernetes/manifests-loadtest/loadtest-dep.yaml",
+        "graphs/sock-shop-performance.dashboard.py"
+      ],
+      "assisted": [
+        "deploy/kubernetes/helm-chart/templates/loadtest-dep.yaml",
+        "deploy/kubernetes/manifests-loadtest/loadtest-dep.yaml",
+        "graphs/sock-shop-performance.dashboard.py"
+      ],
+      "match": "no-match",
+      "new_evidence": []
+    },
+    "fastapi/full-stack-fastapi-template": {
+      "baseline": [],
+      "assisted": [],
+      "match": "no-match",
+      "new_evidence": []
+    },
+    "gothinkster/node-express-realworld-example-app": {
+      "baseline": [],
+      "assisted": [],
+      "match": "no-match",
+      "new_evidence": []
+    },
+    "traefik/whoami": {
+      "baseline": [],
+      "assisted": [],
+      "match": "no-match",
+      "new_evidence": []
+    },
+    "go-gitea/gitea": {
+      "baseline": [
+        "models/audit/audit_event_benchmark_test.go",
+        "modules/highlight/benchmark_test.go",
+        "modules/markup/markdown/markdown_benchmark_test.go"
+      ],
+      "assisted": [
+        "models/audit/audit_event_benchmark_test.go",
+        "modules/highlight/benchmark_test.go",
+        "modules/markup/markdown/markdown_benchmark_test.go"
+      ],
+      "match": "no-match",
+      "new_evidence": []
+    }
+  }
+}
