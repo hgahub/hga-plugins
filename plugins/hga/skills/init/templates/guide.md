@@ -102,7 +102,9 @@ Claude stops and asks before these steps, which leave your machine or cannot be 
 - `/hga:init` — change any setting above (language, board, Slack, review provider, limits); it updates this page
   too.
 - `/hga:init check` — checks the prerequisites and the setup, and offers to repair what it finds.
-- `/hga:dashboard` — your dashboard on claude.ai of how the runs went (lead time, sections, tokens, an API-price
+- `$hga:dashboard` on Codex or `/hga:dashboard offline` on Claude Code — a private, local HTML file of
+  recorded runs. Keep it private because it includes repository names even after filtering.
+- `/hga:dashboard` on Claude Code — your dashboard on claude.ai of how the runs went (lead time, sections, tokens, an API-price
   cost estimate, review rounds), by repository and period; `/hga:dashboard refresh` brings in the newest runs.
 - The panes: `/issue-pane`, `/triage-pane`, `/intent-pane` show or hide them; the portable issue checklist works without them.
 

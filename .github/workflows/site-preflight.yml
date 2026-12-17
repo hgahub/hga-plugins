@@ -4,12 +4,18 @@ on:
   pull_request:
     paths:
       - "site/**"
+      - "plugins/hga/skills/dashboard/**"
+      - "plugins/hga/skills/issue/scripts/hga_issue.py"
+      - "tests/dashboard.browser.mjs"
       - "plugins/hga/skills/app-review/assets/**"
       - ".github/workflows/site-preflight.yml"
   push:
     branches: [main]
     paths:
       - "site/**"
+      - "plugins/hga/skills/dashboard/**"
+      - "plugins/hga/skills/issue/scripts/hga_issue.py"
+      - "tests/dashboard.browser.mjs"
       - "plugins/hga/skills/app-review/assets/**"
       - ".github/workflows/site-preflight.yml"
   workflow_dispatch:

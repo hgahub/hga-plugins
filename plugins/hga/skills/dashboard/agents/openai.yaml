@@ -1,4 +1,3 @@
-# Codex: start only from the user's own `$hga:dashboard` (which answers that it runs only under Claude Code);
-# never picked implicitly (#152).
+# Start the offline dashboard only on the user's explicit command.
 policy:
   allow_implicit_invocation: false

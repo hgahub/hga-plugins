@@ -56,9 +56,9 @@ for this skill: it needs no configuration and no knowledge base.
   it as `$hga:<name> …` (the `$` skill picker), or as plain text: "use hga:<name> …". `hga:init` and
   `hga:dashboard` start only by the user's own command: never load them or follow their SKILL.md yourself;
   give the user the command instead (`/hga:init …`; Codex: `$hga:init …`).
-- **Claude Code only:** `/hga:dashboard`, the panes and the band (the `mcp__hga__*` tools) and
+- **Claude Code only:** the claude.ai Data dashboard, the panes and the band (the `mcp__hga__*` tools) and
   triage branch D. On another host, where this skill reaches one, say in one line that it runs only under Claude
-  Code and give the command to run there (for example `/hga:dashboard`), then go on with the rest or stop
+  Code and give the command to run there (for example `/hga:dashboard` for Data), then go on with the rest or stop
   where the step ends — never start it halfway.
 
 ## Rules — they hold in every step

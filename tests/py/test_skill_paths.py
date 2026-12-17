@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / "plugins" / "hga"
 PLANNING = ("init", "knowledge", "intent", "new-issue", "triage")
 # The skills that run on any host: the planning chain, and app-review (#120).
-HOST_NEUTRAL = PLANNING + ("app-review", "issue")
+HOST_NEUTRAL = PLANNING + ("app-review", "issue", "dashboard")
 VAR = "${CLAUDE_PLUGIN_ROOT}"
 PATH = r"[A-Za-z0-9_./-]+"
 
@@ -71,9 +71,11 @@ def test_skill_text_is_host_neutral(skill):
     assert "runs only under Claude Code" in " ".join(body.split())
 
 
-@pytest.mark.parametrize("skill", ("dashboard",))
-def test_claude_only_skills_say_so(skill):
-    assert "**Claude Code only.**" in text(skill).split("\n## ", 1)[0]
+def test_offline_dashboard_stops_before_the_claude_data_workflow():
+    offline, data = text("dashboard").split("## Claude Code Data workflow")
+    assert "skills/dashboard/scripts/dashboard.py" in named_paths("dashboard")
+    assert "stop here" in offline and "git pull" not in offline
+    assert "Artifact" in data and "metrics --cost --format csv" in data
 
 
 def test_app_review_reaches_its_engine_and_the_handoff_check():
