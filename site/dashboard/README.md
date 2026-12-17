@@ -17,7 +17,8 @@ The test uses disposable D1 storage, intercepts Worker egress and stops at the A
 - Two providers with the same email and Access user UUID need separate invitations. A different
   user at the same provider also needs a separate invitation. Changing a tenant header cannot select a workspace.
 - The test checks missing Access, forged headers, wrong audience or provider, service tokens, invalid
-  login times, expiry, logout and replay, a fresh login, revocation and unavailable storage.
+  login times, expiry, logout retries, stale forms after account switches or fresh logins, revocation
+  and unavailable storage.
 - Even with an authenticated context, the public host, HTTP, direct and preview URLs fail.
   The Chrome check exercises the keyboard sign-out flow at the private origin using intercepted requests.
 - These checks cover Worker behavior. They cannot establish DNS ownership, OAuth client configuration,
@@ -41,13 +42,21 @@ mailboxes from the pilot and revoke invitations before changing provider ownersh
 The only binding for persistence is a dedicated D1 database. Each operation uses a new
 [primary session](https://developers.cloudflare.com/d1/worker-api/d1-database/) and a parameterized
 membership check. The login must be at or after the invitation start and strictly after the last logout.
-An invitation lasts at most 24 hours. Deleting its row revokes subsequent requests, including those
-with a valid Access session. A request already served cannot be recalled.
+An invitation lasts at most 24 hours. Deleting its row revokes workspace access immediately, including
+for users with an active Access session. A page already served cannot be recalled.
 
-Logout records a cutoff for this principal's existing sessions before redirecting the browser to
-`/cdn-cgi/access/logout`. [Cloudflare logout](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/)
+The sign-out form carries a digest of the principal and Access login time. It only detects stale
+forms. Authentication and the database key always come from the current Access context. A different
+principal or login time returns 409 and prompts a reload without changing any sessions. Two logins
+for the same principal in the same second share the marker and cutoff.
+
+Logout records a cutoff for an active invitation before redirecting to `/cdn-cgi/access/logout`.
+If the invitation expired, was deleted or was already signed out, a matching form still reaches
+that redirect after a successful database check. No workspace data is returned. Database failures
+return 503 without redirecting. [Cloudflare logout](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/)
 affects the organization's other Access apps and may take time to invalidate tokens. The upstream
-GitHub or Google session can remain active. If the redirect fails, finish logout at Access directly.
+GitHub or Google session can remain active. If the redirect fails, retry from the same session
+or finish logout at Access directly.
 
 ## Before any hosted test
 

@@ -14,7 +14,7 @@ export async function browserCheck(script, origin, send) {
       requests.push([request.method(), url.href]);
       if (url.origin !== origin) return route.abort();
       const result = await send(url.pathname + url.search, {
-        method: request.method(), headers: request.headers(),
+        method: request.method(), headers: request.headers(), body: request.postDataBuffer(),
       });
       // Stop at the Worker boundary. The Access logout endpoint belongs to the provider.
       if (result.status === 303 && result.headers.get("Location") === "/cdn-cgi/access/logout") {

@@ -1,4 +1,4 @@
-export function page(tenant, provider, nonce) {
+export function page(tenant, provider, nonce, marker) {
   return `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -42,7 +42,10 @@ export function page(tenant, provider, nonce) {
       <div><dt>Signed in with</dt><dd>${provider === "github" ? "GitHub" : "Google"}</dd></div>
       <div><dt>Metric sync</dt><dd>Off</dd></div>
     </dl>
-    <form action="/logout" method="post"><button>Sign out</button></form>
+    <form action="/logout" method="post">
+      <input type="hidden" name="session" value="${marker}">
+      <button>Sign out</button>
+    </form>
   </section>
   <footer>Signing out ends your Cloudflare Access session across this organization.</footer>
 </main>

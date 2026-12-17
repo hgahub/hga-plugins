@@ -53,7 +53,9 @@ function options(identity, aud = audience) {
 }
 const mf = new Miniflare(options());
 const send = (path = "/", init = {}) => mf.dispatchFetch(origin + path, { redirect: "manual", ...init });
-const logout = (from = origin) => send("/logout", { method: "POST", headers: { Origin: from } });
+const logout = (body, from = origin) => send("/logout", {
+  method: "POST", headers: { Origin: from, "Content-Type": "application/x-www-form-urlencoded" }, body,
+});
 const as = (identity, aud) => mf.setOptions(options(identity, aud));
 async function check(pending, status) {
   const response = await pending;
@@ -62,7 +64,10 @@ async function check(pending, status) {
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), null);
   assert.equal(response.headers.get("Set-Cookie"), null);
   assert.match(response.headers.get("Content-Security-Policy"), /default-src 'none'/);
-  if (status !== 200) assert.equal(await response.text(), "");
+  if (status === 303) assert.equal(response.headers.get("Location"), "/cdn-cgi/access/logout");
+  else assert.equal(response.headers.get("Location"), null);
+  if (status === 409) assert.match(await response.text(), /Reload the dashboard/);
+  else if (status !== 200) assert.equal(await response.text(), "");
   return response;
 }
 async function workspace(expected, other, headers) {
@@ -71,6 +76,9 @@ async function workspace(expected, other, headers) {
   assert.ok(html.includes(`<dd>${expected}</dd>`));
   assert.ok(!html.includes(other));
   assert.doesNotMatch(html, /shared-user|shared@example|synthetic-dashboard/);
+  const marker = html.match(/name="session" value="([a-f0-9]{64})"/);
+  assert.ok(marker);
+  return "session=" + marker[1];
 }
 async function invite(identity, tenant, start = now - 120, end = now + 3600) {
   const db = await mf.getD1Database("MEMBERS");
@@ -89,20 +97,26 @@ try {
   await db.prepare(read("./migrations/0001_invites.sql")).run();
   await check(send(), 403);
   await invite(github, "garden");
-  await workspace("garden", "harbor");
+  const gardenForm = await workspace("garden", "harbor");
+  assert.ok(!gardenForm.includes(await key(github)));
   await as(google);
   await check(send(), 403);
-  await check(logout(), 403);
+  await check(logout(gardenForm), 409);
   await invite(google, "harbor");
-  await workspace("harbor", "garden");
+  const harborForm = await workspace("harbor", "garden");
+  // Submitting the stale tab must leave the new account signed in.
+  await check(logout(gardenForm), 409);
   await workspace("harbor", "garden", { "X-Tenant": "garden" });
   for (const path of ["/?tenant=garden", "/garden", "/metrics", "/reports", "/mcp", "/logout"]) {
     await check(send(path), 404);
   }
   await check(send("/", { method: "POST", body: "private-metrics" }), 404);
   await check(send("/", { method: "OPTIONS" }), 404);
-  await check(logout("https://hga.duumbi.dev"), 403);
+  await check(logout(harborForm, "https://hga.duumbi.dev"), 403);
   await check(send("/logout", { method: "POST" }), 403);
+  for (const invalid of ["", harborForm.slice(0, -1), harborForm + "&" + harborForm]) {
+    await check(logout(invalid), 409);
+  }
   for (const host of ["hga.duumbi.dev", "hga-private-dashboard.test.workers.dev",
     "preview-hga-private-dashboard.test.workers.dev", "hga-dashboard.duumbi.dev.example.invalid"]) {
     await check(mf.dispatchFetch("https://" + host + "/"), 404);
@@ -111,10 +125,10 @@ try {
   }
   await check(mf.dispatchFetch(origin.replace("https:", "http:") + "/"), 404);
   await workspace("harbor", "garden");
-  const redirect = await check(logout(), 303);
-  assert.equal(redirect.headers.get("Location"), "/cdn-cgi/access/logout");
+  await check(logout(harborForm), 303);
   await check(send(), 403);
-  await check(logout(), 403);
+  await check(logout(harborForm), 303); // Lost first redirect.
+  await check(send(), 403);
   const signedOut = await (await mf.getD1Database("MEMBERS")).prepare(
     "SELECT signed_out FROM invites WHERE principal = ?").bind(await key(google)).first();
   await as({ ...google, iat: signedOut.signed_out });
@@ -131,6 +145,7 @@ try {
   }
   await as(github, "other-application");
   await check(send(), 403);
+  await check(logout(gardenForm), 403);
   const unconfigured = options(github);
   delete unconfigured.workers[0].config.env.ACCESS_AUD;
   await mf.setOptions(unconfigured);
@@ -138,6 +153,7 @@ try {
   // A fresh login must be strictly newer, even on a fast test runner.
   await new Promise((resolve) => setTimeout(resolve, Math.max(0, (signedOut.signed_out + 1) * 1000 - Date.now())));
   await as({ ...google, iat: Math.floor(Date.now() / 1000) });
+  await check(logout(harborForm), 409); // Same principal, new login.
   await workspace("harbor", "garden");
   await as(github);
   if (process.env.HGA_SITE_BROWSER === "1") {
@@ -145,17 +161,26 @@ try {
     await browserCheck(script, origin, send);
     await check(send(), 403);
   }
-  await as({ ...github, user_uuid: "expired", iat: now - 200 });
-  await invite({ ...github, user_uuid: "expired" }, "past", now - 300, now - 100);
+  const expiring = { ...github, user_uuid: "expiring" };
+  await as(expiring);
+  await invite(expiring, "past");
+  const expiringForm = await workspace("past", "garden");
+  await (await mf.getD1Database("MEMBERS")).prepare("UPDATE invites SET expires = ? WHERE principal = ?")
+    .bind(now - 1, await key(expiring)).run();
+  await check(send(), 403);
+  await check(logout(expiringForm), 303);
   await check(send(), 403);
   const third = { ...google, user_uuid: "independent" };
   await as(third);
   await invite(third, "cove");
-  await workspace("cove", "garden");
+  const coveForm = await workspace("cove", "garden");
   await (await mf.getD1Database("MEMBERS")).prepare("DELETE FROM invites WHERE principal = ?")
     .bind(await key(third)).run();
   await check(send(), 403);
-  await check(logout(), 403);
+  await check(logout(coveForm), 303);
+  await check(send(), 403);
+  await (await mf.getD1Database("MEMBERS")).prepare("DROP TABLE invites").run();
+  await check(logout(coveForm), 503);
   assert.equal(outbound, 0, "The dashboard must not make any outbound requests");
   console.log("Private dashboard passed Access, tenant isolation, logout, revocation and host checks");
 } finally {

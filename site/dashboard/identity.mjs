@@ -1,8 +1,17 @@
-// This module can also run locally for enrollment. Never derive membership from email.
-export async function principal(audience, provider, connection, user) {
-  const tuple = JSON.stringify([audience, provider, connection, user]);
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(tuple));
+async function digest(fields) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(fields)));
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// This module can also run locally for enrollment. Never derive membership from email.
+export function principal(audience, provider, connection, user) {
+  return digest([audience, provider, connection, user]);
+}
+
+// Detect stale tabs without putting the invitation key or login time in the page.
+// This marker never authenticates a request or selects a database row.
+export function logoutMarker(actor) {
+  return digest(["hga/logout/v1", actor.key, actor.iat]);
 }
 
 export async function authenticate(access, env) {
