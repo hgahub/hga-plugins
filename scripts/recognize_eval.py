@@ -78,7 +78,7 @@ def inputs():
     return cases, labels
 
 
-def verify(directory, sha, lines):
+def read_blob(directory, sha):
     # Only IDs from the pinned manifest are used as filenames.
     source = directory / sha
     if source.is_symlink() or not source.is_file() or source.stat().st_size > 256 * 1024:
@@ -87,6 +87,11 @@ def verify(directory, sha, lines):
     actual = hashlib.sha1(b"blob %d\0" % len(raw) + raw).hexdigest()
     if actual != sha:
         raise PilotError(f"Evidence digest mismatch for {sha}")
+    return raw
+
+
+def verify(directory, sha, lines):
+    raw = read_blob(directory, sha)
     if not 1 <= lines[0] <= lines[1] <= len(raw.splitlines()):
         raise PilotError(f"Invalid evidence line range for {sha}")
 
