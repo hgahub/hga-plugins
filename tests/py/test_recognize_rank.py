@@ -39,7 +39,8 @@ def test_request_and_driver(ranker, data, reason):
     b"class Reader(HttpUser):\n    @task\n    def test(self): self.client.grpc()",
     b'import {browser} from "k6/browser"; x={iterations:1, vus:1}; page.goto(url)',
     b"/** " + K6 + b" */", b"// " + K6, b"\x00" + K6, b"\xff" + K6,
-    K6 + b" " * (256 * 1024), b"while true; do curl http://service/ready; done",
+    pytest.param(K6 + b" " * (256 * 1024), id="oversized-k6"),
+    b"while true; do curl http://service/ready; done",
     b'<stringProp name="ThreadGroup.num_threads">1</stringProp><HTTPSamplerProxy/>',
 ])
 def test_abstain(ranker, data):
