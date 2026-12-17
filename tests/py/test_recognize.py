@@ -1,6 +1,5 @@
 """Review the curated vocabulary and exercise the untrusted-data boundary."""
 import json
-import re
 import runpy
 from datetime import date
 from pathlib import Path
@@ -15,6 +14,7 @@ recognize = load("recognize", str(ROOT / "scripts/recognize.py"))
 START = date(2026, 12, 17)
 RAW = recognize.LIBRARY.read_text(encoding="utf-8")
 BASE = "https://github.com/hgahub/hga-plugins/"
+SOURCE = json.loads(RAW)["patterns"][0]["source"]
 
 
 def test_reviewed_snapshot_and_sources():
@@ -22,18 +22,6 @@ def test_reviewed_snapshot_and_sources():
     assert snapshot["schema"] == 1
     patterns = {p["id"]: p for p in snapshot["patterns"]}
     assert list(patterns) == ["latency-benchmark", "multiline-masking", "partial-handoff"]
-    for pattern in patterns.values():
-        prose = {"hypothesis", "counterexample", "safe_test", "expected_evidence", "limit"}
-        assert set(pattern) == prose | {
-            "id", "version", "applicability", "source", "valid_from", "expires_on", "withdrawn_on"
-        }
-        assert type(pattern["version"]) is int and pattern["version"] >= 1
-        scope = pattern["applicability"]
-        assert set(scope) == {"check_id", "platform", "build_system", "condition"}
-        for text in [pattern[k] for k in prose] + list(scope.values()):
-            assert isinstance(text, str) and text.strip()
-        source = pattern["source"]
-        assert re.fullmatch(re.escape(BASE) + r"blob/[a-f0-9]{40}/[\w/.-]+#L\d+-L\d+", source["evidence"])
     assert patterns["partial-handoff"]["source"]["review"] == BASE + "pull/192#discussion_r4911738729"
     assert patterns["multiline-masking"]["source"]["review"] == BASE + "pull/196#discussion_r4930438011"
 
@@ -109,3 +97,36 @@ def test_lifecycle_and_replay(monkeypatch):
     assert len(active) == 2 and record not in active
     with pytest.raises(ValueError):
         recognize.active_library(RAW, START)
+
+
+@pytest.mark.parametrize("change", [
+    {"version": True},
+    {"version": 0},
+    {"counterexample": "  "},
+    {"source": {}},
+    {"source": dict(SOURCE, cases=[])},
+    {"source": dict(SOURCE, evidence=BASE + "blob/main/docs/example.md")},
+    {"source": {"review": "private", "evidence": "file:///private"}},
+    {"applicability": {"condition": "incomplete"}},
+    {"valid_from": "20261217"},
+    {"expires_on": "2026-12-17"},
+    {"withdrawn_on": False},
+    {"unknown": "extra"},
+])
+def test_bad_revision_fails_even_with_a_new_pin(change, monkeypatch):
+    data = json.loads(RAW)
+    record = data["patterns"][0]
+    record.update(change)
+    monkeypatch.setitem(recognize.REVIEWED, record["id"], recognize.fingerprint(record))
+    with pytest.raises(ValueError):
+        recognize.active_library(json.dumps(data), START)
+
+
+@pytest.mark.parametrize("field", ["source", "withdrawn_on"])
+def test_missing_required_field_fails_cleanly(field, monkeypatch):
+    data = json.loads(RAW)
+    record = data["patterns"][0]
+    del record[field]
+    monkeypatch.setitem(recognize.REVIEWED, record["id"], recognize.fingerprint(record))
+    with pytest.raises(ValueError):
+        recognize.active_library(json.dumps(data), START)

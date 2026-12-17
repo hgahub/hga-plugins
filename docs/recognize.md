@@ -47,7 +47,9 @@ The envelope contains integer `schema` and an array of `patterns`. Each record h
    [the loader](../scripts/recognize.py). Use `fingerprint(record)` on the parsed object
    (SHA-256 of compact key-sorted ASCII-escaped JSON). No field in a contribution can approve it.
    The loader rejects the entire file on any altered record, unknown or missing ID, duplicate
-   field or mismatched schema. It validates even inactive records before releasing output.
+   field or mismatched schema. Even after a pin update, required fields, revision types,
+   public source link formats and dates are checked for every record, including inactive ones.
+   These checks cannot verify the linked claims or judge the safety of newly written prose.
 4. To withdraw, set `withdrawn_on`, increment the version and replace the old pin together.
    A former snapshot then fails against the updated loader. For sensitive content remove
    the record and pin instead, and follow incident handling. Offline copies of the old
