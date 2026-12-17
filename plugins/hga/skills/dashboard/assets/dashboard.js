@@ -66,6 +66,49 @@ function outcomes(d) {
   stat("quality", "Known verification", ratio(d.verification_count, d.recorded) + " records");
 }
 
+// Build a new record from the selected aggregate. Never serialize the source row.
+function transfer(d) {
+  const choices = $("choices");
+  choices.replaceChildren();
+  $("save").disabled = true;
+  $("save").onclick = null;
+  if (!d?.runs || !d.repo || d.repo === "(all)") {
+    $("preview").textContent = "Select one named repository to continue.";
+    return;
+  }
+  const fields = [
+    ["runs", "Total runs", d.runs],
+    ["median_lead_s", "Median lead time in seconds", d.median_lead_s],
+    ["verified_issues", "Verified issues", d.verified_issues],
+    ["multiple_reviews", "Runs with two or more review rounds", d.review_count ? d.multiple_reviews : null],
+  ].map(([key, title, value]) => {
+    const label = add(choices, "label");
+    const input = add(label, "input");
+    input.type = "checkbox";
+    input.disabled = value !== null && (!Number.isSafeInteger(value) || value < 0 || value > 2147483647);
+    label.append(" " + title + " · " + (input.disabled ? "Unavailable" : number(value)));
+    input.addEventListener("change", preview);
+    return { key, value, input };
+  });
+  function preview() {
+    const data = { schema: 1 };
+    for (const { key, value, input } of fields) {
+      if (input.checked && !input.disabled) data[key] = value;
+    }
+    const empty = Object.keys(data).length === 1;
+    $("preview").textContent = empty ? "Choose at least one metric." : JSON.stringify(data, null, 2);
+    $("save").disabled = empty;
+    $("save").onclick = () => {
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
+      link.download = "hga-metrics.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    };
+  }
+  preview();
+}
+
 function draw() {
   const repo = $("repo").value;
   const d = selected.lines.find(row => row.repo === repo);
@@ -73,6 +116,7 @@ function draw() {
   $("period").textContent = [dates, number(d?.runs ?? 0) + " runs"].filter(Boolean).join("  ·  ");
   $("results").hidden = !d?.runs;
   $("empty").hidden = !$("results").hidden;
+  transfer(d);
   for (const button of $("ranges").children) {
     button.setAttribute("aria-pressed", String(button.value === String(selected.days)));
   }

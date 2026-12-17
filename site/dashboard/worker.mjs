@@ -1,5 +1,6 @@
 import { authenticate, logoutMarker } from "./identity.mjs";
 import { page } from "./page.mjs";
+import { sync } from "./snapshot.mjs";
 
 const origin = "https://hga-dashboard.duumbi.dev";
 const basePolicy = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
@@ -36,11 +37,18 @@ const active = `principal = ?1 AND valid_from <= ?2 AND ?2 <= unixepoch()
   AND signed_out < ?2 AND unixepoch() < expires`;
 
 export default {
+  async scheduled(_event, env) {
+    // Keep cleaning up expired invitations even when new imports are disabled.
+    await env.MEMBERS.prepare("DELETE FROM invites WHERE expires <= unixepoch()").run();
+  },
+
   async fetch(request, env, ctx) {
+    const enabled = env.METRIC_SYNC === "enabled";
+    const metrics = enabled && request.url === origin + "/sync";
     const logout = request.method === "POST" && request.url === origin + "/logout";
-    if (logout) {
+    if (logout || (metrics && request.method === "POST")) {
       if (request.headers.get("Origin") !== origin) return deny();
-    } else if (request.method !== "GET" || request.url !== origin + "/") {
+    } else if (request.method !== "GET" || (!metrics && request.url !== origin + "/")) {
       return deny(404);
     }
 
@@ -64,15 +72,16 @@ export default {
         } });
       }
 
-      const row = await env.MEMBERS.withSession("first-primary")
-        .prepare(`SELECT tenant FROM invites WHERE ${active}`).bind(actor.key, actor.iat).first();
-      if (typeof row?.tenant !== "string" || !/^[a-z0-9-]{1,32}$/.test(row.tenant)) return deny();
       // Chrome also checks form-action on the redirect from Access to the team domain.
       // Accept one configured DNS label, never a request-supplied URL or CSP fragment.
       const team = env.ACCESS_TEAM;
       if (typeof team !== "string" || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(team)) return deny(503);
+      if (metrics) return await sync(request, env, actor, active, headers);
+      const row = await env.MEMBERS.withSession("first-primary")
+        .prepare(`SELECT tenant FROM invites WHERE ${active}`).bind(actor.key, actor.iat).first();
+      if (typeof row?.tenant !== "string" || !/^[a-z0-9-]{1,32}$/.test(row.tenant)) return deny();
       const nonce = crypto.randomUUID();
-      return new Response(page(row.tenant, actor.provider, nonce, await logoutMarker(actor)), { headers: {
+      return new Response(page(row.tenant, actor.provider, nonce, await logoutMarker(actor), enabled), { headers: {
         ...headers,
         "Content-Type": "text/html; charset=utf-8",
         "Content-Security-Policy": `${basePolicy}; form-action 'self' https://${team}.cloudflareaccess.com; style-src 'nonce-${nonce}'`,

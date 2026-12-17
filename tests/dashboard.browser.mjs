@@ -1,7 +1,7 @@
 // Generate only synthetic data. Reject every request except the initial local document.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -55,6 +55,26 @@ try {
     assert.match(await page.locator("#tiles").innerText(), /Unknown/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
   }
+  await page.locator("#transfer summary").click();
+  const save = page.getByRole("button", { name: "Download selection" });
+  assert.ok(await save.isDisabled());
+  for (const name of ["Total runs", "Median lead time", "Verified issues", "Runs with two"]) {
+    await page.getByRole("checkbox", { name: new RegExp(name) }).check();
+  }
+  const preview = JSON.parse(await page.locator("#preview").innerText());
+  assert.deepEqual(preview, { schema: 1, runs: 1, median_lead_s: null, verified_issues: null, multiple_reviews: null });
+  await page.getByRole("checkbox", { name: /Runs with two/ }).uncheck();
+  const [download] = await Promise.all([page.waitForEvent("download"), save.click()]);
+  assert.equal(download.suggestedFilename(), "hga-metrics.json");
+  assert.equal(readFileSync(await download.path(), "utf8"), '{"schema":1,"runs":1,"median_lead_s":null,"verified_issues":null}');
+  await page.getByRole("button", { name: "All dates" }).click();
+  assert.ok(await save.isDisabled());
+  await page.getByRole("checkbox", { name: /Verified issues/ }).check();
+  await repo.selectOption("team/mac");
+  assert.ok(await save.isDisabled());
+  await repo.selectOption("(all)");
+  assert.equal(await page.getByRole("checkbox").count(), 0);
+  assert.ok(await save.isDisabled());
   assert.deepEqual(errors, []);
   console.log("Offline dashboard passed with keyboard filters, inert labels and no remote requests");
 } finally {
