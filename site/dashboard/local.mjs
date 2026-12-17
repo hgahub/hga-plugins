@@ -45,6 +45,7 @@ function options(identity, aud = audience) {
       env: {
         MEMBERS: { type: "d1", id: "synthetic" },
         ACCESS_AUD: { type: "text", value: audience },
+        ACCESS_TEAM: { type: "text", value: "test-team" },
         GITHUB_IDP: { type: "text", value: "gh" },
         GOOGLE_IDP: { type: "text", value: "go" },
       },
@@ -63,7 +64,10 @@ async function check(pending, status) {
   assert.equal(response.headers.get("Cache-Control"), "private, no-store");
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), null);
   assert.equal(response.headers.get("Set-Cookie"), null);
-  assert.match(response.headers.get("Content-Security-Policy"), /default-src 'none'/);
+  const csp = response.headers.get("Content-Security-Policy");
+  assert.match(csp, /default-src 'none'/);
+  assert.equal(csp.split("; ").find((directive) => directive.startsWith("form-action ")),
+    status === 200 ? "form-action 'self' https://test-team.cloudflareaccess.com" : "form-action 'self'");
   if (status === 303) assert.equal(response.headers.get("Location"), "/cdn-cgi/access/logout");
   else assert.equal(response.headers.get("Location"), null);
   if (status === 409) assert.match(await response.text(), /Reload the dashboard/);
@@ -150,6 +154,14 @@ try {
   delete unconfigured.workers[0].config.env.ACCESS_AUD;
   await mf.setOptions(unconfigured);
   await check(send(), 403);
+  for (const team of [undefined, "*", "another.team", "test-team; form-action *", "x".repeat(64)]) {
+    const invalid = options(github);
+    const env = invalid.workers[0].config.env;
+    if (team === undefined) delete env.ACCESS_TEAM;
+    else env.ACCESS_TEAM.value = team;
+    await mf.setOptions(invalid);
+    await check(send(), 503);
+  }
   // A fresh login must be strictly newer, even on a fast test runner.
   await new Promise((resolve) => setTimeout(resolve, Math.max(0, (signedOut.signed_out + 1) * 1000 - Date.now())));
   await as({ ...google, iat: Math.floor(Date.now() / 1000) });

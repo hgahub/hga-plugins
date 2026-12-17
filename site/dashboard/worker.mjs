@@ -2,13 +2,14 @@ import { authenticate, logoutMarker } from "./identity.mjs";
 import { page } from "./page.mjs";
 
 const origin = "https://hga-dashboard.duumbi.dev";
+const basePolicy = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
 const headers = {
   "Cache-Control": "private, no-store",
   "Referrer-Policy": "same-origin",
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
   "Cross-Origin-Resource-Policy": "same-origin",
-  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  "Content-Security-Policy": basePolicy + "; form-action 'self'",
 };
 
 function deny(status = 403) {
@@ -66,11 +67,15 @@ export default {
       const row = await env.MEMBERS.withSession("first-primary")
         .prepare(`SELECT tenant FROM invites WHERE ${active}`).bind(actor.key, actor.iat).first();
       if (typeof row?.tenant !== "string" || !/^[a-z0-9-]{1,32}$/.test(row.tenant)) return deny();
+      // Chrome also checks form-action on the redirect from Access to the team domain.
+      // Accept one configured DNS label, never a request-supplied URL or CSP fragment.
+      const team = env.ACCESS_TEAM;
+      if (typeof team !== "string" || !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(team)) return deny(503);
       const nonce = crypto.randomUUID();
       return new Response(page(row.tenant, actor.provider, nonce, await logoutMarker(actor)), { headers: {
         ...headers,
         "Content-Type": "text/html; charset=utf-8",
-        "Content-Security-Policy": headers["Content-Security-Policy"] + `; style-src 'nonce-${nonce}'`,
+        "Content-Security-Policy": `${basePolicy}; form-action 'self' https://${team}.cloudflareaccess.com; style-src 'nonce-${nonce}'`,
       } });
     } catch {
       // No request, identity, token or DB exception goes to a log or response.
