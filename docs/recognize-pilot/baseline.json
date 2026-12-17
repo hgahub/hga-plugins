@@ -1,0 +1,310 @@
+[
+  {
+    "repo": "GoogleCloudPlatform/microservices-demo",
+    "commit": "fd0795a8eb3adc8087d66280e6be2b80ee3f2e0f",
+    "files": {
+      "helm-chart/templates/loadgenerator.yaml": "2d2d978756d9b02384913baa9e71105f95bddde6",
+      "kubernetes-manifests/loadgenerator.yaml": "977158da814fe9eab6d4a0b199ea76e10be91a68",
+      "kustomize/base/loadgenerator.yaml": "81cc8cb7ae1d0ddfd2469df677d6700035d27e51",
+      "kustomize/components/network-policies/network-policy-loadgenerator.yaml": "1fc77990c95619d4737d555d001b80fd02b9619a",
+      "kustomize/components/without-loadgenerator/delete-loadgenerator.patch.yaml": "8e5c77f9eb433b85c494b49f9a3c603e0de7ed9a",
+      "kustomize/components/without-loadgenerator/kustomization.yaml": "f866136ea6d076a8bfb36dbe3f9bf2302d10b1bb",
+      "src/loadgenerator/locustfile.py": "3b383543d6f1783e3ad89b85cb4f11faeff669b5"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "75 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "aws-containers/retail-store-sample-app",
+    "commit": "d7a380b843e0759e58754f74188ea18252a51415",
+    "files": {
+      "src/load-generator/helpers.js": "b19a9fcfcd75101b2e5f78c60323ac6ee23d5f36",
+      "src/load-generator/scenario.yml": "797adeeb07a11ea6e0d22209bae97a6ef82c8e71",
+      "src/load-generator/scripts/run-docker.sh": "935e7cd35e34589038e18508169d2cafc872bc2d",
+      "src/load-generator/scripts/run-test.sh": "f2cf5ae376b38d895c369ae439f20ac896e6704a"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "299 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "Azure-Samples/aks-store-demo",
+    "commit": "1d61b202d1e6dc9a78389c15e4bb9d529e5499d3",
+    "files": {
+      "tests/load-env.js": "6fd8f38a87a7eb98920706e985b3ada3bb608eb9"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "92 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "dotnet/eShop",
+    "commit": "f75cb1d7f56b6a65dbe0eb578a3e8317a542d6bd",
+    "files": {},
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "569 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "spring-projects/spring-petclinic",
+    "commit": "3be767b4d6ebde5e331302c546d31a3e6884737c",
+    "files": {
+      "src/test/jmeter/petclinic_test_plan.jmx": "21007dddc29f1cfedae690cb98bd4d6aca69728e"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "50 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "grafana/quickpizza",
+    "commit": "afed99fe3f06eb85743493c4fd1878285ab8eeeb",
+    "files": {
+      "k6/browser/01.basic.js": "8672b1c2cf9565c02b99cef2721ccf3e5a416e5d",
+      "k6/browser/02.cookies.js": "72418c4ee3b123db467f1e9c3ab4d870007bec09",
+      "k6/browser/03.thresholds.js": "024a2b7ac6be719161b49d7b3085daab43ac62de",
+      "k6/browser/04.scenarios.js": "633cb2ea0eb27257417661ee8da4e876226e6001",
+      "k6/browser/05.custom-metrics.js": "35bbeeecb770c2f52324d6781567b6cac7afe306",
+      "k6/browser/06.page-objects.js": "2a8677a383bddacdf63942142a0f97891f628f5a",
+      "k6/browser/07.hybrid.js": "c40f1a0cc92cacaa23311dc1998697133851ecb4",
+      "k6/browser/pages/login-page.js": "1be7c22a217de5acb5bde36495a88567b559da77",
+      "k6/browser/pages/page-utils.js": "4ecb34ee6186302fd313a4f7fd6a849715e31163",
+      "k6/browser/pages/recommendations-page.js": "13a1a6d56095390e6f5d58dfda8d6a9edd69f1d0",
+      "k6/extensions/01.quickpizzaext.js": "e5ce508e42f0ec7d9f0086e9809c2ef034d4ee54",
+      "k6/extensions/02.prometheus-client.js": "e96b89304a9bbd7b7805b192dd286a8f98cd49ab"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "97 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "stefanprodan/podinfo",
+    "commit": "8c1149619c181dc757b1e2795cdc28b92fd976fd",
+    "files": {},
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "214 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "microservices-demo/microservices-demo",
+    "commit": "9dff06fae4981921caec6a62393a6ebfce4b3e3f",
+    "files": {
+      "deploy/kubernetes/helm-chart/templates/loadtest-dep.yaml": "0c886a5f047afe5ab828d551151b65a5ece812b5",
+      "deploy/kubernetes/manifests-loadtest/loadtest-dep.yaml": "194cd2d6ab4ae8fbdc1822b254a7fbbd698d1d1d",
+      "graphs/sock-shop-performance.dashboard.py": "d81872f0e5a29cc269ab61faff4e0c18c7c6f114"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "8 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": [
+      "deploy/kubernetes/helm-chart/templates/loadtest-dep.yaml",
+      "deploy/kubernetes/manifests-loadtest/loadtest-dep.yaml",
+      "graphs/sock-shop-performance.dashboard.py"
+    ]
+  },
+  {
+    "repo": "fastapi/full-stack-fastapi-template",
+    "commit": "a79cf1cd4c4b3884b24a9361844726736ae423fb",
+    "files": {},
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "160 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "gothinkster/node-express-realworld-example-app",
+    "commit": "30b68e1e881462b2f4164ea09ab4c4f5699c7b0b",
+    "files": {},
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "39 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "traefik/whoami",
+    "commit": "1ce75d01b6978863647da42557a707a479da3a51",
+    "files": {},
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "5 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "go-gitea/gitea",
+    "commit": "da51aab5ed3301c3ec5d50551dde01f5b8d91a2b",
+    "files": {
+      "models/audit/audit_event_benchmark_test.go": "ac542e68d452e32493e1885168255a599776a650",
+      "modules/highlight/benchmark_test.go": "01555b3c1eb686a15ee6ad769ec829f4a4969168",
+      "modules/markup/markdown/markdown_benchmark_test.go": "45c812505a6ad23e4f80747dbfe0b2b52b221975",
+      "services/context/upload/upload_test.go": "05b66abfb5f35a1f2bc3544fa2452355594bab0f",
+      "tests/integration/download_test.go": "64fbe36bb27a84ed35fe9b27af6d118c5ffac8d3"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "ok",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "models/audit/audit_event_benchmark_test.go",
+          "line": 1
+        },
+        {
+          "kind": "file",
+          "path": "modules/highlight/benchmark_test.go",
+          "line": 1
+        },
+        {
+          "kind": "file",
+          "path": "modules/markup/markdown/markdown_benchmark_test.go",
+          "line": 1
+        }
+      ],
+      "confidence": "high",
+      "summary": "3 benchmark file(s), e.g. models/audit/audit_event_benchmark_test.go, modules/highlight/benchmark_test.go, modules/markup/markdown/markdown_benchmark_test.go"
+    },
+    "baseline": [
+      "models/audit/audit_event_benchmark_test.go",
+      "modules/highlight/benchmark_test.go",
+      "modules/markup/markdown/markdown_benchmark_test.go"
+    ]
+  }
+]
