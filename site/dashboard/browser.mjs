@@ -8,20 +8,33 @@ export async function browserCheck(script, origin, send) {
     const page = await browser.newPage({ serviceWorkers: "block" });
     page.setDefaultTimeout(5000);
     const requests = [];
-    await page.route("**/*", async (route) => {
-      const request = route.request();
-      const url = new URL(request.url());
-      requests.push([request.method(), url.href]);
-      if (url.origin !== origin) return route.abort();
-      const result = await send(url.pathname + url.search, {
-        method: request.method(), headers: request.headers(), body: request.postDataBuffer(),
-      });
-      // Stop at the Worker boundary. The Access logout endpoint belongs to the provider.
-      if (result.status === 303 && result.headers.get("Location") === "/cdn-cgi/access/logout") {
-        return route.fulfill({ contentType: "text/plain", body: "Logout requested" });
+    const logout = "/cdn-cgi/access/logout";
+    const team = "https://test-team.cloudflareaccess.com" + logout;
+    let destination = "https://other-team.cloudflareaccess.com" + logout;
+    // Playwright route handlers only see the first URL in a redirect chain.
+    // Intercept every hop in Chrome so the browser enforces the real response CSP.
+    const session = await page.context().newCDPSession(page);
+    await session.send("Fetch.enable");
+    session.on("Fetch.requestPaused", async ({ requestId, request }) => {
+      const { method, url, headers, postData } = request;
+      requests.push([method, url]);
+      let result;
+      if (url === origin + "/" || url === origin + "/logout") {
+        result = await send(new URL(url).pathname, { method, headers, body: postData });
+      } else if (url === origin + logout) {
+        result = Response.redirect(destination, 302);
+      } else if (url === team) {
+        result = new Response('<link rel="icon" href="data:,"><p>Signed out</p>', {
+          headers: { "Content-Type": "text/html" },
+        });
+      } else {
+        return session.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
       }
-      await route.fulfill({ status: result.status, headers: Object.fromEntries(result.headers),
-        body: await result.text() });
+      await session.send("Fetch.fulfillRequest", {
+        requestId, responseCode: result.status,
+        responseHeaders: Array.from(result.headers, ([name, value]) => ({ name, value })),
+        body: Buffer.from(await result.arrayBuffer()).toString("base64"),
+      });
     });
     await page.goto(origin);
     for (const width of [1280, 320]) {
@@ -33,9 +46,20 @@ export async function browserCheck(script, origin, send) {
     }
     await page.keyboard.press("Tab");
     assert.equal(await page.evaluate(() => document.activeElement.textContent), "Sign out");
-    await page.keyboard.press("Enter");
-    await page.getByText("Logout requested").waitFor();
-    assert.deepEqual(requests, [["GET", origin + "/"], ["POST", origin + "/logout"]]);
+    const chain = [["POST", origin + "/logout"], ["GET", origin + logout]];
+    await Promise.all([
+      page.waitForEvent("console", (message) => message.text().includes("form-action")),
+      page.keyboard.press("Enter"),
+    ]);
+    assert.deepEqual(requests, [["GET", origin + "/"], ...chain]);
+    assert.equal((await send()).status, 403, "The cutoff must survive a blocked Access redirect");
+
+    // Retry the same form after a failed redirect. Only the pinned team may finish logout.
+    destination = team;
+    await page.getByRole("button", { name: "Sign out" }).press("Enter");
+    await page.getByText("Signed out", { exact: true }).waitFor();
+    assert.equal(page.url(), team);
+    assert.deepEqual(requests, [["GET", origin + "/"], ...chain, ...chain, ["GET", team]]);
   } finally {
     await browser.close();
   }
