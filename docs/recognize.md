@@ -25,8 +25,10 @@ are subject to repository review here. Only the latency mapping has been evaluat
 The [held-out pilot](recognize-pilot/README.md) excluded these families. Its latency
 lookup found more workloads but produced too many false leads to justify a public API.
 The [second trial and local CLI](recognize-ranking/README.md) rank HTTP workloads
-by request and repetition signals. The local comparison passed. The public API
-remains on hold because the added time exceeded the original budget.
+by request and repetition signals. The second trial exceeded the original time budget.
+The [third trial](recognize-filter/README.md) passed both local and #213
+evaluation criteria on a new sample. Use `--latency-target --filtered` to
+suppress unsupported fallback paths. The public API is a separate task.
 
 ## Schema 1 and moderation
 

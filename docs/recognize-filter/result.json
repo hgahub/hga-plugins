@@ -1,0 +1,318 @@
+{
+  "library_as_of": "2026-12-17",
+  "library_sha256": "f0f8f060502cb243c2c9ea07ca9d22b706c153db0518d999736658b7f929edfd",
+  "baseline_sha256": "539ef39d10e930f727a4c2a67ecc4107c789cc9a1fdee4ebc8e685a3a0a91fdc",
+  "reference_sha256": "8d37982efed3f98cca8e938af4fa62682c82cff50aa90bfcd19a343db908a5fa",
+  "local_progress": true,
+  "api_decision": "GO",
+  "no_match": {
+    "C": [
+      8,
+      12
+    ],
+    "D": [
+      8,
+      12
+    ]
+  },
+  "metrics": {
+    "A": {
+      "useful_per_returned": [
+        1,
+        13
+      ],
+      "useful_per_slot": [
+        1,
+        36
+      ],
+      "verified_families": [
+        1,
+        12
+      ],
+      "missed_families": [
+        5,
+        6
+      ],
+      "missed_files": [
+        9,
+        10
+      ],
+      "false_leads": [
+        12,
+        13
+      ]
+    },
+    "C": {
+      "useful_per_returned": [
+        5,
+        17
+      ],
+      "useful_per_slot": [
+        5,
+        36
+      ],
+      "verified_families": [
+        5,
+        12
+      ],
+      "missed_families": [
+        1,
+        6
+      ],
+      "missed_files": [
+        5,
+        10
+      ],
+      "false_leads": [
+        12,
+        17
+      ]
+    },
+    "D": {
+      "useful_per_returned": [
+        5,
+        5
+      ],
+      "useful_per_slot": [
+        5,
+        36
+      ],
+      "verified_families": [
+        5,
+        12
+      ],
+      "missed_families": [
+        1,
+        6
+      ],
+      "missed_files": [
+        5,
+        10
+      ],
+      "false_leads": [
+        0,
+        5
+      ]
+    }
+  },
+  "gained_vs": {
+    "A": [
+      "Azure-Samples/azure-search-performance-testing",
+      "mjmcconnell/locust_test_api",
+      "restuwahyu13/express-load-testing-api",
+      "testsmith-io/jmeter-influxdb-grafana-docker"
+    ],
+    "C": []
+  },
+  "lost_vs": {
+    "A": [],
+    "C": []
+  },
+  "timing": {
+    "batches_per_arm": 31,
+    "families_per_batch": 12,
+    "ms_per_family": {
+      "A": 0.09009025,
+      "C": 0.76472575,
+      "D": 0.6601389166666666
+    }
+  },
+  "trace": {
+    "renatogroffe/k6-loadtests-azuredevops-api-html-dashboard": {
+      "paths": {
+        "A": [
+          "tests/load-test.js"
+        ],
+        "C": [
+          "tests/load-test.js"
+        ],
+        "D": []
+      },
+      "reasons": {},
+      "removed_vs_C": [
+        "tests/load-test.js"
+      ]
+    },
+    "joaopaulopmedeiros/k6-load-test": {
+      "paths": {
+        "A": [
+          "tests/Ecommerce.Api.LoadTests/script.js"
+        ],
+        "C": [
+          "tests/Ecommerce.Api.LoadTests/script.js"
+        ],
+        "D": [
+          "tests/Ecommerce.Api.LoadTests/script.js"
+        ]
+      },
+      "reasons": {
+        "tests/Ecommerce.Api.LoadTests/script.js": "k6-http-schedule"
+      },
+      "removed_vs_C": []
+    },
+    "rafaesc/cloud-ledger": {
+      "paths": {
+        "A": [],
+        "C": [],
+        "D": []
+      },
+      "reasons": {},
+      "removed_vs_C": []
+    },
+    "Nikita-Filonov/python-load-tests": {
+      "paths": {
+        "A": [
+          ".github/workflows/load-tests.yaml"
+        ],
+        "C": [
+          ".github/workflows/load-tests.yaml"
+        ],
+        "D": []
+      },
+      "reasons": {},
+      "removed_vs_C": [
+        ".github/workflows/load-tests.yaml"
+      ]
+    },
+    "restuwahyu13/express-load-testing-api": {
+      "paths": {
+        "A": [],
+        "C": [
+          "locustfiles.py"
+        ],
+        "D": [
+          "locustfiles.py"
+        ]
+      },
+      "reasons": {
+        "locustfiles.py": "locust-http-tasks"
+      },
+      "removed_vs_C": []
+    },
+    "mjmcconnell/locust_test_api": {
+      "paths": {
+        "A": [],
+        "C": [
+          "locust/main.py"
+        ],
+        "D": [
+          "locust/main.py"
+        ]
+      },
+      "reasons": {
+        "locust/main.py": "locust-http-tasks"
+      },
+      "removed_vs_C": []
+    },
+    "testsmith-io/jmeter-influxdb-grafana-docker": {
+      "paths": {
+        "A": [],
+        "C": [
+          "jmeter-scripts/example.jmx"
+        ],
+        "D": [
+          "jmeter-scripts/example.jmx"
+        ]
+      },
+      "reasons": {
+        "jmeter-scripts/example.jmx": "jmeter-http-threads"
+      },
+      "removed_vs_C": []
+    },
+    "Azure-Samples/azure-search-performance-testing": {
+      "paths": {
+        "A": [
+          "pipelines/azure-pipelines.load-test.yml"
+        ],
+        "C": [
+          "jmeter/sample.jmx",
+          "pipelines/azure-pipelines.load-test.yml"
+        ],
+        "D": [
+          "jmeter/sample.jmx"
+        ]
+      },
+      "reasons": {
+        "jmeter/sample.jmx": "jmeter-http-threads"
+      },
+      "removed_vs_C": [
+        "pipelines/azure-pipelines.load-test.yml"
+      ]
+    },
+    "gin-gonic/gin": {
+      "paths": {
+        "A": [
+          "benchmarks_test.go",
+          "binding/default_validator_benchmark_test.go",
+          "binding/form_mapping_benchmark_test.go"
+        ],
+        "C": [
+          "benchmarks_test.go",
+          "binding/default_validator_benchmark_test.go",
+          "binding/form_mapping_benchmark_test.go"
+        ],
+        "D": []
+      },
+      "reasons": {},
+      "removed_vs_C": [
+        "benchmarks_test.go",
+        "binding/default_validator_benchmark_test.go",
+        "binding/form_mapping_benchmark_test.go"
+      ]
+    },
+    "labstack/echo": {
+      "paths": {
+        "A": [
+          "middleware/randomstring_bench_test.go",
+          "perf_bench_test.go"
+        ],
+        "C": [
+          "middleware/randomstring_bench_test.go",
+          "perf_bench_test.go"
+        ],
+        "D": []
+      },
+      "reasons": {},
+      "removed_vs_C": [
+        "middleware/randomstring_bench_test.go",
+        "perf_bench_test.go"
+      ]
+    },
+    "gofiber/fiber": {
+      "paths": {
+        "A": [
+          ".github/workflows/benchmark-comment.yml",
+          ".github/workflows/benchmark.yml",
+          "client/request_bench_test.go"
+        ],
+        "C": [
+          ".github/workflows/benchmark-comment.yml",
+          ".github/workflows/benchmark.yml",
+          "client/request_bench_test.go"
+        ],
+        "D": []
+      },
+      "reasons": {},
+      "removed_vs_C": [
+        ".github/workflows/benchmark-comment.yml",
+        ".github/workflows/benchmark.yml",
+        "client/request_bench_test.go"
+      ]
+    },
+    "go-kratos/kratos": {
+      "paths": {
+        "A": [
+          "log/log_benchmark_test.go"
+        ],
+        "C": [
+          "log/log_benchmark_test.go"
+        ],
+        "D": []
+      },
+      "reasons": {},
+      "removed_vs_C": [
+        "log/log_benchmark_test.go"
+      ]
+    }
+  }
+}
