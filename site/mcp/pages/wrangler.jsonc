@@ -1,0 +1,6 @@
+{
+  "name": "hga-evidence-gateway",
+  "pages_build_output_dir": "./gateway",
+  "compatibility_date": "2026-05-01",
+  "services": [{ "binding": "EVIDENCE", "service": "hga-evidence-mcp" }]
+}
