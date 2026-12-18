@@ -91,8 +91,13 @@ def read_blob(directory, sha):
 
 
 def verify(directory, sha, lines):
-    raw = read_blob(directory, sha)
-    if not 1 <= lines[0] <= lines[1] <= len(raw.splitlines()):
+    verify_lines(read_blob(directory, sha), sha, lines)
+
+
+def verify_lines(raw, sha, lines):
+    if not raw and lines == []:
+        return
+    if len(lines) != 2 or not 1 <= lines[0] <= lines[1] <= len(raw.splitlines()):
         raise PilotError(f"Invalid evidence line range for {sha}")
 
 

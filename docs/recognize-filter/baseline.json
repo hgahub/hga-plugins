@@ -1,0 +1,346 @@
+[
+  {
+    "repo": "renatogroffe/k6-loadtests-azuredevops-api-html-dashboard",
+    "commit": "a39fceb24edff8b01062afcf5cded953f08bbfa5",
+    "files": {
+      "tests/load-test.js": "b67a441f72d8f565542308aa404b4bb2f2c2762a"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "1 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": [
+      "tests/load-test.js"
+    ]
+  },
+  {
+    "repo": "joaopaulopmedeiros/k6-load-test",
+    "commit": "d663231a589600c6889b4a95ae56cdfbbf397be1",
+    "files": {
+      "tests/Ecommerce.Api.LoadTests/script.js": "1e7b848c76460bdf3a9873367335295db31faf6e"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "13 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": [
+      "tests/Ecommerce.Api.LoadTests/script.js"
+    ]
+  },
+  {
+    "repo": "rafaesc/cloud-ledger",
+    "commit": "a96da459da78ea52a569e15a258dbf002203fb45",
+    "files": {
+      ".github/workflows/k6-load.yml": "4b8e14513c2f7b07565f602008278c1f4826322f",
+      "k6/config/environments.js": "31538765732dc2b6e42bff440e3412d7d79a5168",
+      "k6/config/thresholds.js": "a3964f9731435984702f0339dfd894b58992a982",
+      "k6/data/seed.js": "43c2009e5bf0918b25bdda6d6cb8bc5fe756df94",
+      "k6/lib/auth.js": "44297ef16c7b13cd25a66c7f7f604957f8d1c4f0",
+      "k6/lib/checks.js": "0fb41a6c195afcd15a1657ab0a4ae98358d74075",
+      "k6/lib/client.js": "8b03abd8dedad0832213679cb8a01fbab743f24c",
+      "k6/lib/ledger.js": "e67d46055401399c49deb14031e4c943ddcc7dae",
+      "k6/lib/uuid.js": "1f07d6fc3563fd3b19bf3a3243d91b227986bf4b",
+      "k6/scenarios/breakpoint.js": "fc0cc9058f2200999237f1e9ce9232bf8fb2b494",
+      "k6/scenarios/conflict.js": "dea546b11dfb332b7a29f099913012d77d55e02f",
+      "k6/scenarios/load-transfers.js": "8c50c891cd6c1a241a7ce69dc0cbbdc76acbad3b"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "222 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "Nikita-Filonov/python-load-tests",
+    "commit": "e20f2793ed6d4b0c875f1901dc7cf3c09f6414b5",
+    "files": {
+      ".github/workflows/load-tests.yaml": "6ebb69d438f38982785da22376ac05bee1d67983",
+      "tools/locust/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
+      "tools/locust/task_set.py": "230cc46bf83ac310f9abbb105e19b07f1ed1c99e",
+      "tools/locust/user.py": "f114411664055c8084da30fc50c70eae3632ad11"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "24 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": [
+      ".github/workflows/load-tests.yaml"
+    ]
+  },
+  {
+    "repo": "restuwahyu13/express-load-testing-api",
+    "commit": "4a1813fde5e4c2a2c8afce551e33835432d1f4b8",
+    "files": {
+      "locustfiles.py": "f89c89d7f65193023863ea736b80d9aa2deca185"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "3 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "mjmcconnell/locust_test_api",
+    "commit": "fc8bf13d583508c53d0a9209c6fba33379bf67e7",
+    "files": {
+      "docker-locust.yml": "4c38af03764270b70c8a1513fcc2d738fd38fd71",
+      "locust/main.py": "51110d8f3cb0dadbbf4e7967f9e44193318bfeaf"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "20 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "testsmith-io/jmeter-influxdb-grafana-docker",
+    "commit": "8f1bcb89d39b35bf3888b646c6ed206b5f1cf2c8",
+    "files": {
+      "grafana/provisioning/dashboards/jmeter-dashboard.yml": "a79b952d76bfada4bfd34e89649a764349dd05d2",
+      "jmeter-docker/launch.sh": "3fcd15b48d68e418dbc4212eba34f152d74722ec",
+      "jmeter-scripts/example.jmx": "64ff8d5eb28c4adbe5dde5cf194e8f1610efacce",
+      "run-jmeter.sh": "4e1907e8c02be22e46bf038f25164764ede325b1",
+      "run-specific-jmeter-script.sh": "1cd7099712e10e053e78bf874d37297558c09214"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "3 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "Azure-Samples/azure-search-performance-testing",
+    "commit": "add4a27b526b9647b98ec6a855e134fce9418483",
+    "files": {
+      "jmeter/sample.jmx": "f24fc48503c899ced04fec6fa941a6a8d3fea0e4",
+      "jmeter/sample_steps.jmx": "d17fdb459911dfbdefe604fa6e7fc228125b2592",
+      "pipelines/azure-pipelines.load-test.yml": "8c0067f4ee98ffcf62bb1b30fb647ba264a992d5"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "7 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": [
+      "pipelines/azure-pipelines.load-test.yml"
+    ]
+  },
+  {
+    "repo": "gin-gonic/gin",
+    "commit": "c46982bef4e631cd6e8af239a581325625c73dcc",
+    "files": {
+      "benchmarks_test.go": "64f2d9c306806fecb52b7034cc53e864e975bcea",
+      "binding/default_validator_benchmark_test.go": "e0fa806fcb0f9777d51cd8f13accbe6cde0bf883",
+      "binding/form_mapping_benchmark_test.go": "d40699e9d83c8ec78a6e4b5b41867a2df2bf8f79"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "ok",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "benchmarks_test.go",
+          "line": 1
+        },
+        {
+          "kind": "file",
+          "path": "binding/default_validator_benchmark_test.go",
+          "line": 1
+        },
+        {
+          "kind": "file",
+          "path": "binding/form_mapping_benchmark_test.go",
+          "line": 1
+        }
+      ],
+      "confidence": "high",
+      "summary": "3 benchmark file(s), e.g. benchmarks_test.go, binding/default_validator_benchmark_test.go, binding/form_mapping_benchmark_test.go"
+    },
+    "baseline": [
+      "benchmarks_test.go",
+      "binding/default_validator_benchmark_test.go",
+      "binding/form_mapping_benchmark_test.go"
+    ]
+  },
+  {
+    "repo": "labstack/echo",
+    "commit": "f8cbfc0619b318d15e60e1c468e016c0ec812a47",
+    "files": {
+      "middleware/randomstring_bench_test.go": "d37d3dfd416779b3c7acc3bcdfb2e7078e44e75d",
+      "perf_bench_test.go": "245ac075724f59fb3fbe52959ad18c1f68f8b275"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "ok",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "middleware/randomstring_bench_test.go",
+          "line": 1
+        },
+        {
+          "kind": "file",
+          "path": "perf_bench_test.go",
+          "line": 1
+        }
+      ],
+      "confidence": "high",
+      "summary": "2 benchmark file(s), e.g. middleware/randomstring_bench_test.go, perf_bench_test.go"
+    },
+    "baseline": [
+      "middleware/randomstring_bench_test.go",
+      "perf_bench_test.go"
+    ]
+  },
+  {
+    "repo": "gofiber/fiber",
+    "commit": "372e7b87820d5a9f491150cc4ddd5a327cb8a191",
+    "files": {
+      ".github/workflows/benchmark-comment.yml": "4de7bdc4a524f01a031c8ab779545f14707177b2",
+      ".github/workflows/benchmark.yml": "ffde82643e239695aa9c525f2c39a83e5374162b",
+      "client/request_bench_test.go": "68783f806f99f07e98b9450d565188a80fa02808",
+      "extractors/bench_test.go": "cbc4f3c04e1c041cfc1ae8904e98d162b302c580",
+      "fibertest/benchmark.go": "3c9ee633438026d1d522e4f5b3d511b8248d6145",
+      "fibertest/benchmark_test.go": "caab313209fcebcf18a950d45f56e1bc2dcb718e",
+      "middleware/proxy/bench_test.go": "798c87d6289847754864634a3b4a4887671f5574"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "ok",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": ".github/workflows/benchmark-comment.yml",
+          "line": 1
+        },
+        {
+          "kind": "file",
+          "path": ".github/workflows/benchmark.yml",
+          "line": 1
+        },
+        {
+          "kind": "file",
+          "path": "client/request_bench_test.go",
+          "line": 1
+        }
+      ],
+      "confidence": "high",
+      "summary": "7 benchmark file(s), e.g. .github/workflows/benchmark-comment.yml, .github/workflows/benchmark.yml, client/request_bench_test.go"
+    },
+    "baseline": [
+      ".github/workflows/benchmark-comment.yml",
+      ".github/workflows/benchmark.yml",
+      "client/request_bench_test.go"
+    ]
+  },
+  {
+    "repo": "go-kratos/kratos",
+    "commit": "56cfd65deee99fe63559d2f875ea6723191b1507",
+    "files": {
+      "log/log_benchmark_test.go": "a085c920419f3284d65122902c7151b75cd8f9cd"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "ok",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "log/log_benchmark_test.go",
+          "line": 1
+        }
+      ],
+      "confidence": "high",
+      "summary": "1 benchmark file(s), e.g. log/log_benchmark_test.go"
+    },
+    "baseline": [
+      "log/log_benchmark_test.go"
+    ]
+  }
+]

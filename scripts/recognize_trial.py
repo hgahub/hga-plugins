@@ -45,27 +45,44 @@ def verify_trees(cases, directory):
 
 
 def batch(cases, labels, directory, arm):
-    if arm != "C":
+    if arm in ("A", "B"):
         return pilot.batch(cases, labels, directory, arm == "B")
+    if arm not in ("C", "D"):
+        raise PilotError("Unknown comparison arm")
     cards = pilot.library()
     results = {}
     for case in cases:
-        leads = rank(case, cards, lambda sha: pilot.read_blob(directory, sha), latency_target=True)
+        # D reuses only the bytes verified in this family and batch. Keep C's
+        # original verification costs for the historical comparison.
+        checked = {}
+
+        def read(sha):
+            raw = pilot.read_blob(directory, sha)
+            if arm == "D":
+                checked[sha] = raw
+            return raw
+
+        leads = rank(case, cards, read, latency_target=True, filtered=arm == "D")
         for path in leads.paths:
             sha = case["files"][path]
-            pilot.verify(directory, sha, labels[sha]["lines"])
+            if arm == "D":
+                pilot.verify_lines(checked[sha], sha, labels[sha]["lines"])
+            else:
+                pilot.verify(directory, sha, labels[sha]["lines"])
         results[case["repo"]] = leads
     return results
 
 
-def measure(cases, labels, directory):
+def measure(cases, labels, directory, arms=ARMS):
     for sha, label in labels.items():
+        if label["useful"] and not label["lines"]:
+            raise PilotError("Missing evidence for a positive label")
         pilot.verify(directory, sha, label["lines"])
-    expected = {arm: batch(cases, labels, directory, arm) for arm in ARMS}
-    times = {arm: [] for arm in ARMS}
+    expected = {arm: batch(cases, labels, directory, arm) for arm in arms}
+    times = {arm: [] for arm in arms}
     for i in range(pilot.PAIRS):
-        start = i % len(ARMS)
-        for arm in ARMS[start:] + ARMS[:start]:
+        start = i % len(arms)
+        for arm in arms[start:] + arms[:start]:
             then = perf_counter_ns()
             current = batch(cases, labels, directory, arm)
             times[arm].append(perf_counter_ns() - then)
@@ -82,19 +99,23 @@ def improves(total, positives, unmatched, b, c, delta_ms):
             and c.false_leads < b.false_leads and delta_ms <= 5)
 
 
-def comparison(cases, labels, results, times):
+def comparison(cases, labels, results, times, *, arms=ARMS, require_faster=False):
+    base, previous, current = arms
     total = len(cases)
     positives = sum(any(labels[sha]["useful"] for sha in case["files"].values()) for case in cases)
-    scores = {arm: pilot.score(cases, labels, results[arm]) for arm in ARMS}
+    scores = {arm: pilot.score(cases, labels, results[arm]) for arm in arms}
     unmatched = {arm: [sum(r.card == "no-match" for r in results[arm].values()), total]
-                 for arm in ("B", "C")}
-    c = scores["C"]
-    local = improves(total, positives, unmatched["C"][0], scores["B"], c, times["C"] - times["B"])
-    api = local and pilot.proceed(total, positives, unmatched["C"][0], scores["A"], c, times["C"] - times["A"])
+                 for arm in (previous, current)}
+    candidate = scores[current]
+    delta = times[current] - times[previous]
+    count = unmatched[current][0]
+    local = (not require_faster or delta < 0) and improves(
+        total, positives, count, scores[previous], candidate, delta)
+    api = local and pilot.proceed(total, positives, count, scores[base], candidate, times[current] - times[base])
     return dict(local_progress=local, api_decision="GO" if api else "NO-GO", no_match=unmatched,
                 metrics={arm: pilot.metrics(score, total, positives) for arm, score in scores.items()},
-                gained_vs={arm: sorted(c.families - scores[arm].families) for arm in ("A", "B")},
-                lost_vs={arm: sorted(scores[arm].families - c.families) for arm in ("A", "B")})
+                gained_vs={arm: sorted(candidate.families - scores[arm].families) for arm in (base, previous)},
+                lost_vs={arm: sorted(scores[arm].families - candidate.families) for arm in (base, previous)})
 
 
 def report(cases, labels, results, times):
