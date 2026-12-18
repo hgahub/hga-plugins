@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "site/**"
+      - "docs/recognize.json"
+      - "scripts/recognize.py"
       - "plugins/hga/skills/dashboard/**"
       - "plugins/hga/skills/issue/scripts/hga_issue.py"
       - "tests/dashboard.browser.mjs"
@@ -13,6 +15,8 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "docs/recognize.json"
+      - "scripts/recognize.py"
       - "plugins/hga/skills/dashboard/**"
       - "plugins/hga/skills/issue/scripts/hga_issue.py"
       - "tests/dashboard.browser.mjs"

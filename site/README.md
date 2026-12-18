@@ -2,6 +2,10 @@
 
 The home page lists curated releases. The separate sharing tool turns a local HGA schema 1 JSON report into a limited disclosure. It has no upload endpoint, account or persistent store. Only files under `public/` ship.
 
+The separate [read-only evidence API](api/README.md) reuses the release catalogue
+and provides an offline query command. It has no production route. The browser
+continues to filter locally and sends no search terms to the Worker.
+
 ## Release catalogue
 
 Filter by app name or stable ID (case-insensitive substring), platform, exact version and review day. All filters apply together in memory. Search terms stay out of URLs and storage. Open `#release/trails-21` or `#release/trails-21/trails-20` to try the fictional examples. The second release must have a different ID and the same app, platform and evidence type (demo or editorial). Comparison uses the whole catalogue even if a version filter hides the other build. A highlighted difference may reflect missing evidence or a different sample size.

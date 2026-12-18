@@ -28,7 +28,8 @@ The [second trial and local CLI](recognize-ranking/README.md) rank HTTP workload
 by request and repetition signals. The second trial exceeded the original time budget.
 The [third trial](recognize-filter/README.md) passed both local and #213
 evaluation criteria on a new sample. Use `--latency-target --filtered` to
-suppress unsupported fallback paths. The public API is a separate task.
+suppress unsupported fallback paths. The [read-only API](../site/api/README.md)
+uses the local loader during packaging and does no remote project matching.
 
 ## Schema 1 and moderation
 
@@ -63,8 +64,8 @@ The envelope contains integer `schema` and an array of `patterns`. Each record h
 
 The pins protect data under a trusted loader. Anyone able to change both can replace the
 policy, so review the diff before running code. The loader does no remote freshness check.
-This experiment is outside the plugin, site and registry. The [disclosure contract](../site/README.md)
-and private reports are unchanged. Matching, feedback collection, API and MCP are separate work.
+The [disclosure contract](../site/README.md) and private reports are unchanged.
+Rebuild the API after withdrawals. Local reviews remain independent of it.
 
 ## Recheck locally
 
