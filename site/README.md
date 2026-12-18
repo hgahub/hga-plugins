@@ -5,6 +5,8 @@ The home page lists curated releases. The separate sharing tool turns a local HG
 The separate [read-only evidence API](api/README.md) reuses the release catalogue
 and provides an offline query command. It has no production route. The browser
 continues to filter locally and sends no search terms to the Worker.
+The [MCP service](mcp/README.md) exposes the same approved snapshot through
+five read-only tools. Only local verification is complete.
 
 ## Release catalogue
 

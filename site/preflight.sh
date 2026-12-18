@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 node site/check-pilot.mjs
-node --test site/catalogue.test.mjs site/product.test.mjs site/disclosure.test.mjs site/registry.test.mjs site/registry/staging/history.test.mjs site/api/query.test.mjs
+npm ci --prefix site/mcp --no-audit --no-fund --ignore-scripts
+node --test site/catalogue.test.mjs site/product.test.mjs site/disclosure.test.mjs site/registry.test.mjs site/registry/staging/history.test.mjs site/api/query.test.mjs site/mcp/service.test.mjs
 
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
@@ -20,6 +21,8 @@ wrangler="$tmp/node_modules/.bin/wrangler"
 "$wrangler" deploy --dry-run --config site/wrangler.jsonc --outdir "$tmp/pilot"
 "$wrangler" deploy --dry-run --config site/api/wrangler.jsonc --outdir "$tmp/api"
 node site/api/local.mjs "$tmp/api/worker.js"
+"$wrangler" deploy --dry-run --config site/mcp/wrangler.jsonc --outdir "$tmp/mcp"
+node site/mcp/local.mjs "$tmp/mcp/worker.js" "${HGA_MCP_PYTHON:-}"
 "$wrangler" deploy --dry-run --config site/registry/wrangler.jsonc --outdir "$tmp/registry"
 node site/registry/smoke.mjs "$tmp/registry/worker.js"
 "$wrangler" deploy --dry-run --config site/registry/staging/wrangler.jsonc --outdir "$tmp/staging"
