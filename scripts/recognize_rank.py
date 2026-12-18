@@ -14,6 +14,14 @@ from recognize_cohort import CHECK, ROOT, freeze
 
 LIMIT = 256 * 1024
 MANY = r"(?:[2-9][0-9]*|1[0-9]+)\b"
+# Match quoted values first so a MIME wildcard such as "*/*" stays intact.
+# Stop incomplete strings at the line boundary and incomplete blocks at EOF.
+STRING_OR_BLOCK = re.compile(
+    r'(?P<quoted>"(?:[^"\\\r\n]|\\[^\r\n])*"?'
+    r"|'(?:[^'\\\r\n]|\\[^\r\n])*'?"
+    r"|`(?:[^`\\\r\n]|\\[^\r\n])*`?)"
+    r"|/\*.*?(?:\*/|\Z)|<!--.*?(?:-->|\Z)", re.S,
+)
 
 
 def signal(raw):
@@ -25,8 +33,8 @@ def signal(raw):
     except UnicodeDecodeError:
         return None
     # Drop common comments without evaluating source or expanding variables.
-    # Consume an unterminated block once, even with repeated opening markers.
-    text = re.sub(r"/\*.*?(?:\*/|\Z)|<!--.*?(?:-->|\Z)", " ", text, flags=re.S)
+    if "/*" in text or "<!--" in text:
+        text = STRING_OR_BLOCK.sub(lambda match: match["quoted"] or " ", text)
     text = "\n".join(line for line in text.splitlines()
                      if not line.lstrip().startswith(("#", "//", "*", "<!--")))
 
@@ -119,7 +127,9 @@ def local(repo, target):
         meta, name = item.split(b"\t", 1)
         mode, _, oid, size = meta.decode("ascii").split()
         if mode in ("100644", "100755"):
-            entries.append(dict(mode=mode, path=name.decode("utf-8"), sha=oid, size=int(size)))
+            # Git stores path bytes. Keep distinct names distinct even outside UTF-8.
+            path = name.decode("utf-8", errors="surrogateescape")
+            entries.append(dict(mode=mode, path=path, sha=oid, size=int(size)))
     case = freeze("local", head, {"tree": entries, "truncated": False}, review)
     active = recognize.active_library(recognize.LIBRARY.read_text(encoding="utf-8"),
                                       datetime.now(timezone.utc).date())

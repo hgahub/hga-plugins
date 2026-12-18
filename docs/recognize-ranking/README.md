@@ -20,6 +20,11 @@ and vendored paths are excluded. It disables Git transport and lazy fetching.
 Use a trusted local Git configuration. Unavailable objects can stop the run.
 No workload is executed, no data is sent and no review file is changed.
 
+Git paths can contain non-UTF-8 bytes. The JSON uses escaped surrogate code
+points for those bytes. In Python, recover the original bytes with
+`path.encode("utf-8", "surrogateescape")` after JSON decoding. Some JSON
+readers reject lone surrogates.
+
 The JSON includes the commit, the original path check on this slice and up to
 three suggestions. A failed check, explicit target and active reviewed v1 card
 are required to add suggestions. Direct signals such as a Locust HTTP task
@@ -63,6 +68,14 @@ evidence within one family. Only locust-rest-grpc is a new family over B.
 With this correction C meets A's false-lead budget exactly. The same timings
 still block #213. Both analyses pass the local gate. Neither changes any
 ranking, threshold or source observation.
+
+### Review follow-up
+
+The original run used the ranker in 5cb6fef. Review fixes preserve quoted
+HTTP wildcards such as `*/*` during comment removal and handle non-UTF-8 Git
+paths in the local CLI. Replaying all 83 objects after these fixes reproduced
+every recorded path, reason, count and decision. The saved timings still
+describe the original run.
 
 ### Limits and next step
 

@@ -33,6 +33,24 @@ def test_request_and_driver(ranker, data, reason):
     assert ranker.signal(data) == reason
 
 
+@pytest.mark.parametrize("header", [
+    b'headers = {"Accept": "*/*"}',
+    b"headers = {'Accept': 'text/*'}",
+    br'headers = {"Example": "a \"quoted\" <!-- marker"}',
+])
+def test_quoted_comment_markers_preserve_http_tasks(ranker, header):
+    source = LOCUST.replace(b"@task", header + b"\n    @task")
+    assert ranker.signal(source) == "locust-http-tasks"
+
+
+def test_quoted_marker_does_not_expose_commented_workloads(ranker):
+    prefix = b'const accept = "*/*";\n'
+    assert ranker.signal(b'const accept = `*/*`;\n' + K6) == "k6-http-schedule"
+    assert ranker.signal(prefix + b"/* " + K6 + b" */") is None
+    assert ranker.signal(prefix + b"<!-- " + K6 + b" -->") is None
+    assert ranker.signal(prefix + b"/* " + K6) is None
+
+
 @pytest.mark.parametrize("data", [
     b"image: loadgenerator\nenv: USERS=10 RATE=1",
     b"def helper(self): self.client.get('/items')",
@@ -95,3 +113,25 @@ def test_git_objects_only(ranker, tmp_path, monkeypatch):
     assert result["suggestions"] == [{"path": "locustfile.py", "reason": "locust-http-tasks"}]
     assert result["path_check"] == "failed"
     assert source.read_bytes() == b""
+
+
+def test_non_utf8_git_paths(ranker, tmp_path, monkeypatch):
+    from recognize_eval import library
+    monkeypatch.setattr(ranker.recognize, "active_library", lambda *_: {"patterns": library()})
+
+    # Create raw tree entries without asking the host filesystem to store their names.
+    def git(*args, data=b""):
+        return subprocess.check_output(
+            ["git", "-C", str(tmp_path), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+             *args], input=data,
+        ).strip().decode("ascii")
+
+    git("init", "--quiet")
+    oid = git("hash-object", "-w", "--stdin", data=LOCUST)
+    names = [b"locustfile.py", b"locust-\xff.py", b"locust-\xfe.py", b"notes-\xff.txt"]
+    tree = git("mktree", "-z", data=b"".join(
+        b"100644 blob " + oid.encode("ascii") + b"\t" + name + b"\0" for name in names))
+    git("update-ref", "HEAD", git("commit-tree", tree, "-m", "fixture"))
+    result = ranker.local(tmp_path, True)
+    assert result["candidates"] == 3
+    assert {item["path"].encode("utf-8", "surrogateescape") for item in result["suggestions"]} == set(names[:3])
