@@ -1,0 +1,475 @@
+{
+  "as_of": "2026-12-17",
+  "baseline_sha256": "81c5ae96b5fb2e6d9caf82dbceac3b7b1257fdc5d0293d7f3c22b1cfa93391f2",
+  "reference_sha256": "03804bbfbb848b1c44b07278a75603cdc44253ae94c30a9fce667c87f9a0b989",
+  "library_sha256": "f0f8f060502cb243c2c9ea07ca9d22b706c153db0518d999736658b7f929edfd",
+  "frozen": {
+    "local_progress": true,
+    "api_decision": "NO-GO",
+    "no_match": {
+      "B": [
+        5,
+        12
+      ],
+      "C": [
+        8,
+        12
+      ]
+    },
+    "metrics": {
+      "A": {
+        "useful_per_returned": [
+          4,
+          18
+        ],
+        "useful_per_slot": [
+          4,
+          36
+        ],
+        "verified_families": [
+          2,
+          12
+        ],
+        "missed_families": [
+          4,
+          6
+        ],
+        "missed_files": [
+          7,
+          11
+        ],
+        "false_leads": [
+          14,
+          18
+        ]
+      },
+      "B": {
+        "useful_per_returned": [
+          7,
+          31
+        ],
+        "useful_per_slot": [
+          7,
+          36
+        ],
+        "verified_families": [
+          4,
+          12
+        ],
+        "missed_families": [
+          2,
+          6
+        ],
+        "missed_files": [
+          4,
+          11
+        ],
+        "false_leads": [
+          24,
+          31
+        ]
+      },
+      "C": {
+        "useful_per_returned": [
+          9,
+          24
+        ],
+        "useful_per_slot": [
+          9,
+          36
+        ],
+        "verified_families": [
+          6,
+          12
+        ],
+        "missed_families": [
+          0,
+          6
+        ],
+        "missed_files": [
+          2,
+          11
+        ],
+        "false_leads": [
+          15,
+          24
+        ]
+      }
+    },
+    "gained_vs": {
+      "A": [
+        "Imanm02/Flight-Booking-Microservices",
+        "immich-app/immich",
+        "mms-gianni/locust-admin",
+        "pedrodeoliveira/locust-rest-grpc"
+      ],
+      "B": [
+        "mms-gianni/locust-admin",
+        "pedrodeoliveira/locust-rest-grpc"
+      ]
+    },
+    "lost_vs": {
+      "A": [],
+      "B": []
+    }
+  },
+  "corrected": {
+    "blob": "d01faf89f1b2bc7cf322dfb63349777b2157d528",
+    "label": {
+      "useful": true,
+      "lines": [
+        16,
+        16
+      ],
+      "reason": "Embedded Locust HTTP task set."
+    },
+    "local_progress": true,
+    "api_decision": "NO-GO",
+    "no_match": {
+      "B": [
+        5,
+        12
+      ],
+      "C": [
+        8,
+        12
+      ]
+    },
+    "metrics": {
+      "A": {
+        "useful_per_returned": [
+          4,
+          18
+        ],
+        "useful_per_slot": [
+          4,
+          36
+        ],
+        "verified_families": [
+          2,
+          12
+        ],
+        "missed_families": [
+          4,
+          6
+        ],
+        "missed_files": [
+          8,
+          12
+        ],
+        "false_leads": [
+          14,
+          18
+        ]
+      },
+      "B": {
+        "useful_per_returned": [
+          8,
+          31
+        ],
+        "useful_per_slot": [
+          8,
+          36
+        ],
+        "verified_families": [
+          5,
+          12
+        ],
+        "missed_families": [
+          1,
+          6
+        ],
+        "missed_files": [
+          4,
+          12
+        ],
+        "false_leads": [
+          23,
+          31
+        ]
+      },
+      "C": {
+        "useful_per_returned": [
+          10,
+          24
+        ],
+        "useful_per_slot": [
+          10,
+          36
+        ],
+        "verified_families": [
+          6,
+          12
+        ],
+        "missed_families": [
+          0,
+          6
+        ],
+        "missed_files": [
+          2,
+          12
+        ],
+        "false_leads": [
+          14,
+          24
+        ]
+      }
+    },
+    "gained_vs": {
+      "A": [
+        "Imanm02/Flight-Booking-Microservices",
+        "immich-app/immich",
+        "mms-gianni/locust-admin",
+        "pedrodeoliveira/locust-rest-grpc"
+      ],
+      "B": [
+        "pedrodeoliveira/locust-rest-grpc"
+      ]
+    },
+    "lost_vs": {
+      "A": [],
+      "B": []
+    }
+  },
+  "timing": {
+    "batches_per_arm": 31,
+    "families_per_batch": 12,
+    "ms_per_family": {
+      "A": 0.14863891666666665,
+      "B": 0.2771493333333333,
+      "C": 1.902743
+    }
+  },
+  "trace": {
+    "immich-app/immich": {
+      "paths": {
+        "A": [],
+        "B": [
+          "machine-learning/locustfile.py"
+        ],
+        "C": [
+          "machine-learning/locustfile.py"
+        ]
+      },
+      "reasons": {
+        "machine-learning/locustfile.py": "locust-http-tasks"
+      },
+      "new_vs_A": [
+        "9a07a99688a98e6944d03dd39d27a3de7f41748b"
+      ]
+    },
+    "aliexpressru/alilo-backend": {
+      "paths": {
+        "A": [
+          "pkg/clients/pb/qa/loadtesting/alilo/agent-v2/agent/api/qa/loadtesting/alilo/agent/v1/agent.pb.go",
+          "pkg/clients/pb/qa/loadtesting/alilo/agent-v2/agent/api/qa/loadtesting/alilo/agent/v1/agent_grpc.pb.go"
+        ],
+        "B": [
+          "pkg/model/k6/k6.go",
+          "pkg/clients/pb/qa/loadtesting/alilo/agent-v2/agent/api/qa/loadtesting/alilo/agent/v1/agent.pb.go",
+          "pkg/clients/pb/qa/loadtesting/alilo/agent-v2/agent/api/qa/loadtesting/alilo/agent/v1/agent_grpc.pb.go"
+        ],
+        "C": [
+          "pkg/clients/pb/qa/loadtesting/alilo/agent-v2/agent/api/qa/loadtesting/alilo/agent/v1/agent.pb.go",
+          "pkg/clients/pb/qa/loadtesting/alilo/agent-v2/agent/api/qa/loadtesting/alilo/agent/v1/agent_grpc.pb.go"
+        ]
+      },
+      "reasons": {},
+      "new_vs_A": []
+    },
+    "michal-franc/docker-k6-influxdb-grafana": {
+      "paths": {
+        "A": [
+          "load-tests/load_test.js"
+        ],
+        "B": [
+          "config/grafana/provisioning/dashboards/k6.yaml",
+          "load-tests/load_test.js"
+        ],
+        "C": [
+          "load-tests/load_test.js"
+        ]
+      },
+      "reasons": {},
+      "new_vs_A": []
+    },
+    "mms-gianni/locust-admin": {
+      "paths": {
+        "A": [],
+        "B": [
+          "app/chart/configmapLocustfile.js",
+          "app/locust.js",
+          "k8s/locustfiles/example/lib/__init__.py"
+        ],
+        "C": [
+          "app/chart/configmapLocustfile.js",
+          "k8s/locustfiles/example/main.py"
+        ]
+      },
+      "reasons": {
+        "app/chart/configmapLocustfile.js": "locust-http-tasks",
+        "k8s/locustfiles/example/main.py": "locust-http-tasks"
+      },
+      "new_vs_A": [
+        "eab38074235aa35d5d9ec8a8d7919b26e80d41b7"
+      ]
+    },
+    "pedrodeoliveira/locust-rest-grpc": {
+      "paths": {
+        "A": [],
+        "B": [
+          "cloudbuild/cloudbuild_locust.yaml",
+          "k8s/locust-master.yaml",
+          "k8s/locust-worker-grpc.yaml"
+        ],
+        "C": [
+          "locust/locust_rest.py"
+        ]
+      },
+      "reasons": {
+        "locust/locust_rest.py": "locust-http-tasks"
+      },
+      "new_vs_A": [
+        "0def811e44c3113c1d122280305ffef481350e16"
+      ]
+    },
+    "Imanm02/Flight-Booking-Microservices": {
+      "paths": {
+        "A": [],
+        "B": [
+          "locust/locustAuthService/locustfile.py",
+          "locust/locustTicketService/locustfile.py"
+        ],
+        "C": [
+          "locust/locustAuthService/locustfile.py",
+          "locust/locustTicketService/locustfile.py"
+        ]
+      },
+      "reasons": {
+        "locust/locustAuthService/locustfile.py": "locust-http-tasks",
+        "locust/locustTicketService/locustfile.py": "locust-http-tasks"
+      },
+      "new_vs_A": [
+        "c99c993524375348a7e4927f5fbd97e804d657a7",
+        "2f9a84bb2c6f6b230aec84601c25812bb4314e9c"
+      ]
+    },
+    "uttesh/JmeterAPISample": {
+      "paths": {
+        "A": [],
+        "B": [
+          "report/jmeter_api_sample.jmx",
+          "src/jmeter/api/JMeterAPISampleTest.java"
+        ],
+        "C": []
+      },
+      "reasons": {},
+      "new_vs_A": []
+    },
+    "kubernetes/perf-tests": {
+      "paths": {
+        "A": [
+          "benchmark/cmd/benchmark.go",
+          "benchmark/pkg/comparer/comparer.go",
+          "benchmark/pkg/comparer/schemes/avgtest.go"
+        ],
+        "B": [
+          "benchmark/cmd/benchmark.go",
+          "benchmark/pkg/comparer/comparer.go",
+          "benchmark/pkg/comparer/schemes/avgtest.go"
+        ],
+        "C": [
+          "benchmark/cmd/benchmark.go",
+          "benchmark/pkg/comparer/comparer.go",
+          "benchmark/pkg/comparer/schemes/avgtest.go"
+        ]
+      },
+      "reasons": {},
+      "new_vs_A": []
+    },
+    "knative/serving": {
+      "paths": {
+        "A": [
+          "test/performance/benchmarks/dataplane-probe/dataplane-probe-activator.yaml",
+          "test/performance/benchmarks/dataplane-probe/dataplane-probe-deployment.yaml",
+          "test/performance/benchmarks/dataplane-probe/dataplane-probe-queue.yaml"
+        ],
+        "B": [
+          "test/performance/benchmarks/dataplane-probe/dataplane-probe-activator.yaml",
+          "test/performance/benchmarks/dataplane-probe/dataplane-probe-deployment.yaml",
+          "test/performance/benchmarks/dataplane-probe/dataplane-probe-queue.yaml"
+        ],
+        "C": [
+          "test/performance/benchmarks/dataplane-probe/dataplane-probe-activator.yaml",
+          "test/performance/benchmarks/dataplane-probe/dataplane-probe-deployment.yaml",
+          "test/performance/benchmarks/dataplane-probe/dataplane-probe-queue.yaml"
+        ]
+      },
+      "reasons": {},
+      "new_vs_A": []
+    },
+    "argoproj/argo-cd": {
+      "paths": {
+        "A": [
+          "applicationset/generators/matrix_bench_test.go",
+          "applicationset/utils/render_bench_test.go",
+          "controller/appcontroller_bench_test.go"
+        ],
+        "B": [
+          "applicationset/generators/matrix_bench_test.go",
+          "applicationset/utils/render_bench_test.go",
+          "controller/appcontroller_bench_test.go"
+        ],
+        "C": [
+          "applicationset/generators/matrix_bench_test.go",
+          "applicationset/utils/render_bench_test.go",
+          "controller/appcontroller_bench_test.go"
+        ]
+      },
+      "reasons": {},
+      "new_vs_A": []
+    },
+    "istio/istio": {
+      "paths": {
+        "A": [
+          "pilot/cmd/pilot-agent/status/merger_bench_test.go",
+          "pilot/pkg/config/kube/gateway/testdata/benchmark-httproute.yaml",
+          "pilot/pkg/networking/core/listener_bench_test.go"
+        ],
+        "B": [
+          "pilot/cmd/pilot-agent/status/merger_bench_test.go",
+          "pilot/pkg/config/kube/gateway/testdata/benchmark-httproute.yaml",
+          "pilot/pkg/networking/core/listener_bench_test.go"
+        ],
+        "C": [
+          "pilot/cmd/pilot-agent/status/merger_bench_test.go",
+          "pilot/pkg/config/kube/gateway/testdata/benchmark-httproute.yaml",
+          "pilot/pkg/networking/core/listener_bench_test.go"
+        ]
+      },
+      "reasons": {},
+      "new_vs_A": []
+    },
+    "fluxcd/flagger": {
+      "paths": {
+        "A": [
+          "charts/loadtester/Chart.yaml",
+          "charts/loadtester/templates/appmesh.yaml",
+          "charts/loadtester/templates/deployment.yaml"
+        ],
+        "B": [
+          "charts/loadtester/Chart.yaml",
+          "charts/loadtester/templates/appmesh.yaml",
+          "charts/loadtester/templates/deployment.yaml"
+        ],
+        "C": [
+          "charts/loadtester/Chart.yaml",
+          "charts/loadtester/templates/appmesh.yaml",
+          "charts/loadtester/templates/deployment.yaml"
+        ]
+      },
+      "reasons": {},
+      "new_vs_A": []
+    }
+  }
+}

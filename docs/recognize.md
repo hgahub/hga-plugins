@@ -24,6 +24,9 @@ The source reviews and fixture approvals cover their original cases. The new gen
 are subject to repository review here. Only the latency mapping has been evaluated on other projects.
 The [held-out pilot](recognize-pilot/README.md) excluded these families. Its latency
 lookup found more workloads but produced too many false leads to justify a public API.
+The [second trial and local CLI](recognize-ranking/README.md) rank HTTP workloads
+by request and repetition signals. The local comparison passed. The public API
+remains on hold because the added time exceeded the original budget.
 
 ## Schema 1 and moderation
 

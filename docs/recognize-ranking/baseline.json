@@ -1,0 +1,406 @@
+[
+  {
+    "repo": "immich-app/immich",
+    "commit": "908d0b759a7a158826f8680fea0008ada5f1d798",
+    "files": {
+      "machine-learning/locustfile.py": "9a07a99688a98e6944d03dd39d27a3de7f41748b",
+      "web/src/lib/managers/timeline-manager/internal/load-support.svelte.ts": "69539755ced8c8e09098098d0ea299c5b273f95f"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "2733 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "aliexpressru/alilo-backend",
+    "commit": "2d81e27d6d5aa47ea6f512b35e46dc105b460258",
+    "files": {
+      "pkg/clients/pb/qa/loadtesting/alilo/agent-v2/agent/api/qa/loadtesting/alilo/agent/v1/agent.pb.go": "175749909d395739e8e8c9dccc22a0e7314b0db0",
+      "pkg/clients/pb/qa/loadtesting/alilo/agent-v2/agent/api/qa/loadtesting/alilo/agent/v1/agent_grpc.pb.go": "668eb767c493d7817b8749d8b11760bc899712ce",
+      "pkg/model/k6/k6.go": "6030dc462480ea387184ecd3225bd0592b53fac6"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "128 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": [
+      "pkg/clients/pb/qa/loadtesting/alilo/agent-v2/agent/api/qa/loadtesting/alilo/agent/v1/agent.pb.go",
+      "pkg/clients/pb/qa/loadtesting/alilo/agent-v2/agent/api/qa/loadtesting/alilo/agent/v1/agent_grpc.pb.go"
+    ]
+  },
+  {
+    "repo": "michal-franc/docker-k6-influxdb-grafana",
+    "commit": "baafe8e12e70d6832ca392d9415cabdbb151c6f9",
+    "files": {
+      "config/grafana/provisioning/dashboards/k6.yaml": "0f62519f864d9298fd3a752a674f5eef62516ebe",
+      "load-tests/load_test.js": "53f852640b17a67bb3696a86745b3799eafdfcd0"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "2 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": [
+      "load-tests/load_test.js"
+    ]
+  },
+  {
+    "repo": "mms-gianni/locust-admin",
+    "commit": "cce96a4e0acda0cb6063d067ed36dda776ad6c92",
+    "files": {
+      "app/chart/configmapLocustfile.js": "d01faf89f1b2bc7cf322dfb63349777b2157d528",
+      "app/locust.js": "7984956d73aea284de35fac1cee9c4a86a08b354",
+      "k8s/locustfiles/example/lib/__init__.py": "40a96afc6ff09d58a702b76e3f7dd412fe975e26",
+      "k8s/locustfiles/example/lib/example_functions.py": "8706e2690559c2fb24ee425c70805c9c7550e50a",
+      "k8s/locustfiles/example/main.py": "eab38074235aa35d5d9ec8a8d7919b26e80d41b7",
+      "k8s/templates/configmap-locust-lib.yaml": "cb2a0a71e71da26dc52598af49b15ac9a3c4d6ec"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "37 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "pedrodeoliveira/locust-rest-grpc",
+    "commit": "be21acbb1b8917db44ad7aee3bdc3adecb703a16",
+    "files": {
+      "cloudbuild/cloudbuild_locust.yaml": "7ccf662714e9ad36b9b0513d9f3323dbb9d2bfe1",
+      "k8s/locust-master.yaml": "88661738cc68d8d6c9ba943411aaff90128d647b",
+      "k8s/locust-worker-grpc.yaml": "ff644575e1a19b30e076984824890883d3fca956",
+      "k8s/locust-worker-rest.yaml": "355e0cce4a40290282c181e10c800eb4ab15bf6f",
+      "locust/locust_grpc.py": "561fb1fbbb5a20e80365640a8f839d172ebe60bc",
+      "locust/locust_rest.py": "0def811e44c3113c1d122280305ffef481350e16"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "16 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "Imanm02/Flight-Booking-Microservices",
+    "commit": "c491be9600b7e6fd0cf43f4730793bd5db3ff3ff",
+    "files": {
+      "locust/locustAuthService/locustfile.py": "c99c993524375348a7e4927f5fbd97e804d657a7",
+      "locust/locustTicketService/locustfile.py": "2f9a84bb2c6f6b230aec84601c25812bb4314e9c"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "81 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "uttesh/JmeterAPISample",
+    "commit": "1ca8bdbdc01902e53e03e3d2cb9ea9cf9fa02f7f",
+    "files": {
+      "report/jmeter_api_sample.jmx": "d3c3e4000eefd34d05d50f034a2d361fc27b3af4",
+      "src/jmeter/api/JMeterAPISampleTest.java": "5095da8dba59b4b1ca3bb74d342958d702cab63f"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "1 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": []
+  },
+  {
+    "repo": "kubernetes/perf-tests",
+    "commit": "b4b442ad0150ed911e2a23b278bebf87c2278b3a",
+    "files": {
+      "benchmark/cmd/benchmark.go": "c37b45c15e6ad0453244deb46ef93b9133e403b0",
+      "benchmark/pkg/comparer/comparer.go": "1580ef3c95c93f908ba9dcf33b8cbd00f3fd4b72",
+      "benchmark/pkg/comparer/schemes/avgtest.go": "bb56ad1f14c1d04cbdd8baf3d38eef7648cd718c",
+      "benchmark/pkg/comparer/schemes/avgtest_test.go": "29d7b10071616180cee7a20c72046373709769b2",
+      "benchmark/pkg/comparer/schemes/kstest.go": "c40d2c27938cc67bdda05d496306f7e4a1e8407c",
+      "benchmark/pkg/comparer/schemes/kstest_test.go": "e3ca519470abd62155063afcaf4d9532158a5bbb",
+      "benchmark/pkg/metricsfetcher/runselector/schemes/last_n_hours.go": "7c862c2f83f9d69e2ed398bc3a446d10227e570f",
+      "benchmark/pkg/metricsfetcher/runselector/schemes/last_n_hours_test.go": "d5cecb499658733306eee189a0d79cb6d5315fa6",
+      "benchmark/pkg/metricsfetcher/runselector/schemes/last_n_runs.go": "2ca73269312f4cfbc3c2f08329cb364a29cbd523",
+      "benchmark/pkg/metricsfetcher/runselector/schemes/last_n_runs_test.go": "482a674c495457f491b8f75add893a84925bf789",
+      "benchmark/pkg/metricsfetcher/runselector/selector.go": "d3e47642e57c434afb3417f063e2b42a516a2ca4",
+      "benchmark/pkg/metricsfetcher/scraper/scraper.go": "81d62aa6edcbc42478a718efcf67e2f99d194295"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "ok",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "benchmark/cmd/benchmark.go",
+          "line": 1
+        },
+        {
+          "kind": "file",
+          "path": "benchmark/pkg/comparer/comparer.go",
+          "line": 1
+        },
+        {
+          "kind": "file",
+          "path": "benchmark/pkg/comparer/schemes/avgtest.go",
+          "line": 1
+        }
+      ],
+      "confidence": "high",
+      "summary": "12 benchmark file(s), e.g. benchmark/cmd/benchmark.go, benchmark/pkg/comparer/comparer.go, benchmark/pkg/comparer/schemes/avgtest.go"
+    },
+    "baseline": [
+      "benchmark/cmd/benchmark.go",
+      "benchmark/pkg/comparer/comparer.go",
+      "benchmark/pkg/comparer/schemes/avgtest.go"
+    ]
+  },
+  {
+    "repo": "knative/serving",
+    "commit": "2d1171e636583644dbc1fa1bc0a0ba7d9d723dd1",
+    "files": {
+      "test/config/ytt/performance/pods/overlay-env-vars.yaml": "01cd43de9951b8db9a3cbdaf0d479c330919de4d",
+      "test/ha/workload_test.go": "7a682b06e11f8c5277fca37fd443dd5e96761b88",
+      "test/performance/benchmarks/dataplane-probe/dataplane-probe-activator.yaml": "af0d3263178a05dbb27bdfd004a2e4e4ca8ca364",
+      "test/performance/benchmarks/dataplane-probe/dataplane-probe-deployment.yaml": "dd32a992900fdf08d7b4b7c21ba1e641f1b12c1b",
+      "test/performance/benchmarks/dataplane-probe/dataplane-probe-queue.yaml": "63737a5df121ebb19a6762c5ddc437dcb737625f",
+      "test/performance/benchmarks/dataplane-probe/dataplane-probe-setup.yaml": "4846af44cf0599b6aa1ccf4ae0d4996b95a5e13e",
+      "test/performance/benchmarks/dataplane-probe/main.go": "bbe6f0edf51ad7421ea997de069bf43f081d6f62",
+      "test/performance/benchmarks/dataplane-probe/main_test.go": "20286964e00b4eddaf70460657068e2ac28d75de",
+      "test/performance/benchmarks/load-test/load-test-0-direct.yaml": "30c1a9973a7cbaef688992877c96ff2cd3444672",
+      "test/performance/benchmarks/load-test/load-test-200-direct.yaml": "9443f62f364ef45efe8001c3248b67d3886e8249",
+      "test/performance/benchmarks/load-test/load-test-always-direct.yaml": "64c1e99a5ae4cd197ee7a15a3c8bbb83eadec64b",
+      "test/performance/benchmarks/load-test/load-test-setup.yaml": "cb066a3dddfdd550bec49f7ef6b2e63e9dd549a8"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "ok",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "test/performance/benchmarks/dataplane-probe/dataplane-probe-activator.yaml",
+          "line": 1
+        },
+        {
+          "kind": "file",
+          "path": "test/performance/benchmarks/dataplane-probe/dataplane-probe-deployment.yaml",
+          "line": 1
+        },
+        {
+          "kind": "file",
+          "path": "test/performance/benchmarks/dataplane-probe/dataplane-probe-queue.yaml",
+          "line": 1
+        }
+      ],
+      "confidence": "high",
+      "summary": "10 benchmark file(s), e.g. test/performance/benchmarks/dataplane-probe/dataplane-probe-activator.yaml, test/performance/benchmarks/dataplane-probe/dataplane-probe-deployment.yaml, test/performance/benchmarks/dataplane-probe/dataplane-probe-queue.yaml"
+    },
+    "baseline": [
+      "test/performance/benchmarks/dataplane-probe/dataplane-probe-activator.yaml",
+      "test/performance/benchmarks/dataplane-probe/dataplane-probe-deployment.yaml",
+      "test/performance/benchmarks/dataplane-probe/dataplane-probe-queue.yaml"
+    ]
+  },
+  {
+    "repo": "argoproj/argo-cd",
+    "commit": "b3dca30d3d7f76431283ff1fec6515cf7a7cd8ec",
+    "files": {
+      "applicationset/generators/matrix_bench_test.go": "b3a2ec6a8af7623825e701159cd22af283870777",
+      "applicationset/utils/render_bench_test.go": "c9a57639b549ad1c173e18faad72022f2542888d",
+      "controller/appcontroller_bench_test.go": "57e4c92d05413d0e074fe6a95203271621c58058",
+      "gitops-engine/pkg/cache/resource_bench_test.go": "cc54c21c28c01e4e20a1cae8610fed72cf21ffa3",
+      "gitops-engine/pkg/cache/resource_memory_bench_test.go": "a870faab8e85783fa0916dc8dedb5bda73fa6fa8",
+      "gitops-engine/pkg/cache/statefulset_pvc_bench_test.go": "fade436447a9732aaacdde8d5e41b9738f3f6628",
+      "gitops-engine/pkg/utils/kube/kubemeta/internal/benchfixtures/fixtures.go": "1c32ff3eef4274e6a059d606a1226f6b3943dbd1",
+      "gitops-engine/pkg/utils/kube/kubemeta/internal/legacyjson/bench_test.go": "6d3a05eca354a861d3613ff5e73cfb2722b29abd",
+      "gitops-engine/pkg/utils/kube/kubemeta/kube_bench_test.go": "b7411a467a0773bd02cad4cd07769793c55befa0",
+      "resource_customizations/argoproj.io/Rollout/testdata/healthy_legacy_v1.0_newWorkloadGeneration.yaml": "f231ff5ada328586d569f2dc9abb36140d5b171d",
+      "resource_customizations/argoproj.io/Rollout/testdata/healthy_newWorkloadGeneration.yaml": "4418a81896ad89e71c9c43b11ba007da3991a0e6",
+      "resource_customizations/argoproj.io/Rollout/testdata/progressing_newWorkloadGeneration.yaml": "bc5f0f431083cb28a37ef62466f79e637f3390f3"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "ok",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "applicationset/generators/matrix_bench_test.go",
+          "line": 1
+        },
+        {
+          "kind": "file",
+          "path": "applicationset/utils/render_bench_test.go",
+          "line": 1
+        },
+        {
+          "kind": "file",
+          "path": "controller/appcontroller_bench_test.go",
+          "line": 1
+        }
+      ],
+      "confidence": "high",
+      "summary": "8 benchmark file(s), e.g. applicationset/generators/matrix_bench_test.go, applicationset/utils/render_bench_test.go, controller/appcontroller_bench_test.go"
+    },
+    "baseline": [
+      "applicationset/generators/matrix_bench_test.go",
+      "applicationset/utils/render_bench_test.go",
+      "controller/appcontroller_bench_test.go"
+    ]
+  },
+  {
+    "repo": "istio/istio",
+    "commit": "eca0ff2f46be9e6a8d1173a6df96e3cf9d27e1c4",
+    "files": {
+      "istioctl/pkg/workload/workload_test.go": "2a72b3dbf9802c66b03616d2096a16d03a800e4f",
+      "pilot/cmd/pilot-agent/status/merger_bench_test.go": "2a1a274d422117c712d70677eee3bc9a41b613a1",
+      "pilot/pkg/config/kube/gateway/testdata/benchmark-httproute.yaml": "4b7d20c13b0f9556a6c2e9959ce1dde4cd0efad0",
+      "pilot/pkg/networking/core/listener_bench_test.go": "f51664dda333598af916e683521095efca868db8",
+      "pilot/pkg/serviceregistry/kube/controller/endpointslice_bench_test.go": "66ad587fd81623b2790001b99fddb2df59e5968e",
+      "pilot/pkg/xds/bench_test.go": "41d135c87c334b5028f33fa493a99a6c05bbea45",
+      "pilot/pkg/xds/testdata/benchmarks/authorizationpolicy.yaml": "12e8e2e5ed4cb77750fa64ccaa33101768ee450e",
+      "pilot/pkg/xds/testdata/benchmarks/auto.yaml": "bd3d9a915510cc74ead000a90c20ab1dc8cd4199",
+      "pilot/pkg/xds/testdata/benchmarks/disabled.yaml": "0933d229bebba4c92b89d4d1b3659c48cc664841",
+      "pilot/pkg/xds/testdata/benchmarks/empty.yaml": "33e2c1c2b8dd82d4dcc50ec56a9e5b457d0ce740",
+      "pilot/pkg/xds/testdata/benchmarks/externalname.yaml": "4e075135084da348fe246db8624f1db1fd73e9f8",
+      "pilot/pkg/xds/testdata/benchmarks/gateway-wildcard-tls.yaml": "d2dc247c1b15264110e9ebff1f3f3f48bc4b7d64"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "ok",
+      "evidence": [
+        {
+          "kind": "file",
+          "path": "pilot/cmd/pilot-agent/status/merger_bench_test.go",
+          "line": 1
+        },
+        {
+          "kind": "file",
+          "path": "pilot/pkg/config/kube/gateway/testdata/benchmark-httproute.yaml",
+          "line": 1
+        },
+        {
+          "kind": "file",
+          "path": "pilot/pkg/networking/core/listener_bench_test.go",
+          "line": 1
+        }
+      ],
+      "confidence": "high",
+      "summary": "11 benchmark file(s), e.g. pilot/cmd/pilot-agent/status/merger_bench_test.go, pilot/pkg/config/kube/gateway/testdata/benchmark-httproute.yaml, pilot/pkg/networking/core/listener_bench_test.go"
+    },
+    "baseline": [
+      "pilot/cmd/pilot-agent/status/merger_bench_test.go",
+      "pilot/pkg/config/kube/gateway/testdata/benchmark-httproute.yaml",
+      "pilot/pkg/networking/core/listener_bench_test.go"
+    ]
+  },
+  {
+    "repo": "fluxcd/flagger",
+    "commit": "69b129fb43882591078454ecdb56765e4c149545",
+    "files": {
+      "charts/loadtester/Chart.yaml": "52845b49c8737ba62803ef0c9784aaa04edbc83c",
+      "charts/loadtester/templates/appmesh.yaml": "4e368c4a75e79d01be04e71c63311339c9fb1c38",
+      "charts/loadtester/templates/deployment.yaml": "7e5c63903339834675e1f532b90d00f1352105b7",
+      "charts/loadtester/templates/istio-gw.yaml": "7104db98c708afd7382bc67f9056617523514b2c",
+      "charts/loadtester/templates/istio-vs.yaml": "ac42bb8ffd3a340b2b73b00bce41e39bd6e26331",
+      "charts/loadtester/templates/pdb.yaml": "7e61bb81c2888e9185fc4d99d7e625213c4bcb82",
+      "charts/loadtester/templates/rbac.yaml": "f14ef2e1ac6fe60ce252f6e6cf147de7909dfd92",
+      "charts/loadtester/templates/service.yaml": "70d1accadfd5bedb5cf28f2c6ae399c087bd8836",
+      "charts/loadtester/templates/virtual-node.yaml": "d6520ba177ce072115700522f6b9f3c188237050",
+      "charts/loadtester/values.yaml": "94b4ac61f909e240b10b3827930b7ad9004bdb23",
+      "cmd/loadtester/main.go": "246e0dbd906ada9765a1be59b46e384be3d338dc",
+      "pkg/loadtester/authorizer.go": "106eea63d3b53072cac0bfe7c31e3f9ec1023367"
+    },
+    "original": {
+      "check_id": "performance.benchmarks_exist",
+      "status": "failed",
+      "evidence": [
+        {
+          "kind": "command",
+          "command": "git ls-files",
+          "exit_code": 0,
+          "duration_s": 0,
+          "output": "566 source files; no benchmark"
+        }
+      ],
+      "confidence": "high",
+      "summary": "No benchmark is tracked."
+    },
+    "baseline": [
+      "charts/loadtester/Chart.yaml",
+      "charts/loadtester/templates/appmesh.yaml",
+      "charts/loadtester/templates/deployment.yaml"
+    ]
+  }
+]
