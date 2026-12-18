@@ -1,12 +1,13 @@
 """Find up to three HTTP workload leads in a local service's committed Git tree."""
 import argparse
+import io
 import json
 import os
 import re
 import subprocess
 import sys
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import NamedTuple
 
 import recognize
@@ -74,12 +75,101 @@ class Ranking(NamedTuple):
     reasons: dict
 
 
-def rank(case, cards, read, *, platform="web-service", latency_target=False):
+def _possible_workload(lower):
+    """Cheap necessary clues for each signal family, before decoding and regex scans."""
+    return (b".client." in lower and b"task" in lower
+            or b"httpsampler" in lower
+            or b"k6" in lower and (b"http." in lower or b".goto(" in lower)
+            or b"scenarios" in lower and b"url" in lower
+            or b"locust" in lower and b"--host" in lower
+            or b"://" in lower and (b"-c" in lower or b"-n" in lower)
+            and any(cmd in lower for cmd in (b"wrk", b"hey", b"ab")))
+
+
+def _inspection_pool(files, base, failed):
+    if failed:
+        return files
+    names = set(base)
+    for path in base:
+        if path.endswith((".yaml", ".yml")):
+            names.add(str(PurePosixPath(path).with_name("main.go")))
+    return {p: oid for p, oid in files.items() if p in names}
+
+
+def _filtered_hits(files, candidates, read):
+    """Avoid full text scans without a workload marker. Only inspect the bounded pool."""
+    cache = {}
+
+    def content(path):
+        oid = files[path]
+        if oid not in cache:
+            data = read(oid)
+            cache[oid] = data if len(data) <= LIMIT and b"\0" not in data else b""
+        return cache[oid]
+
+    hits = {}
+    drivers = {}
+    for path in candidates:
+        raw = content(path)
+        lower = raw.lower()
+        if _possible_workload(lower):
+            reason = signal(raw)
+            if reason:
+                hits[path] = reason
+        if path.endswith(".go") and b"vegeta." in lower:
+            drivers[path] = _go_driver(raw)
+            if drivers[path]:
+                hits[path] = "vegeta-http-rate"
+        if b"ko://" in lower and path.endswith((".yaml", ".yml")):
+            # A Go image reference can point to an HTTP driver in the same pool.
+            # Never resolve an import outside the supplied tree.
+            folder = PurePosixPath(path).parent
+            driver = str(folder / "main.go")
+            if driver in files and folder != PurePosixPath("."):
+                if driver not in drivers:
+                    drivers[driver] = _go_driver(content(driver))
+                if drivers[driver] and _launches_driver(raw, folder, drivers[driver]):
+                    hits[path] = "go-http-load-invocation"
+    return hits
+
+
+def _go_driver(raw):
+    try:
+        source = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    source = STRING_OR_BLOCK.sub(lambda match: match["quoted"] or " ", source)
+    source = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("//"))
+    if "http.Method" in source and "vegeta.Rate{" in source and ".Attack(" in source:
+        return source
+    return None
+
+
+def _launches_driver(raw, folder, source):
+    try:
+        manifest = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+    image = re.escape(str(folder))
+    command = re.search(r"(?m)^[ \t]*image:\s*ko://[^\s]+/" + image +
+                        r"[ \t]*\r?\n[ \t]*args:\s*\[([^\]\n]+)\]", manifest)
+    if not command:
+        return False
+    args = command.group(1)
+    target = re.search(r'["\']--?target=([\w.-]+)["\']', args)
+    if not target or not re.search(r'["\']--?duration=[1-9]\d*(?:ms|s|m|h)["\']', args):
+        return False
+    return f'"{target[1]}":' in source
+
+
+def rank(case, cards, read, *, platform="web-service", latency_target=False, filtered=False):
     """Only call read on a bounded, eligible slice. Never mutate the original."""
     base = tuple(case["baseline"])
-    fallback = Ranking(base, "no-match", {})
+    fallback = Ranking(() if filtered else base, "no-match", {})
     original = case["original"]
-    if (not latency_target or original["check_id"] != CHECK or original["status"] != "failed"
+    failed = original["status"] == "failed"
+    if (not latency_target or original["check_id"] != CHECK
+            or not (failed or (filtered and original["status"] == "ok"))
             or platform != "web-service"):
         return fallback
     eligible = any(c["id"] == "latency-benchmark" and c["version"] == 1
@@ -89,26 +179,59 @@ def rank(case, cards, read, *, platform="web-service", latency_target=False):
     if not eligible:
         return fallback
     # Direct workload definitions precede wrappers and multi-scenario browser hints.
-    hits = {}
-    for path in sorted(case["files"])[:12]:
-        reason = signal(read(case["files"][path]))
-        if reason:
-            hits[path] = reason
-    secondary = {"locust-http-invocation", "http-load-command", "k6-parallel-scenarios"}
+    pool = sorted(case["files"])[:12]
+    if filtered:
+        files = {path: case["files"][path] for path in pool}
+        # A passing path check allows pruning only, never adding new leads.
+        candidates = pool if failed else [p for p in base if p in files]
+        hits = _filtered_hits(files, candidates, read)
+    else:
+        hits = {}
+        for path in pool:
+            reason = signal(read(case["files"][path]))
+            if reason:
+                hits[path] = reason
+    secondary = {"locust-http-invocation", "http-load-command", "k6-parallel-scenarios", "go-http-load-invocation"}
     ordered = sorted(hits, key=lambda p: (hits[p] in secondary, p))
+    if filtered:
+        paths = tuple(ordered[:3])
+        card = "latency-benchmark" if set(paths).difference(base) else "no-match"
+        return Ranking(paths, card, {p: hits[p] for p in paths})
     paths = tuple(dict.fromkeys(ordered + list(base)))[:3]
     if not set(paths).difference(base):
         return fallback
     return Ranking(paths, "latency-benchmark", {p: hits[p] for p in paths if p in hits})
 
 
-def local(repo, target):
+def _batch_reader(git, files):
+    """Fetch unique blobs once, lazily after the scope check, using binary framing."""
+    ids = list(dict.fromkeys(files.values()))
+    cache = {}
+
+    def read(oid):
+        if not cache:
+            request = "".join(key + "\n" for key in ids).encode("ascii")
+            stream = io.BytesIO(git("cat-file", "--batch", data=request))
+            for key in ids:
+                actual, kind, size = stream.readline().split()
+                length = int(size)
+                if actual != key.encode("ascii") or kind != b"blob" or not 0 <= length <= LIMIT:
+                    raise ValueError("Invalid Git object")
+                cache[key] = stream.read(length)
+                if len(cache[key]) != length or stream.read(1) != b"\n":
+                    raise ValueError("Incomplete Git object")
+        return cache[oid]
+
+    return read
+
+
+def local(repo, target, *, filtered=False):
     # Read Git objects by ID, never working-tree paths, checkout filters or remote objects.
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env.update(GIT_ALLOW_PROTOCOL="", GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1")
 
-    def git(*args):
-        return subprocess.check_output(["git", "-C", str(repo), *args], env=env,
+    def git(*args, data=None):
+        return subprocess.check_output(["git", "-C", str(repo), *args], env=env, input=data,
                                        stderr=subprocess.DEVNULL, timeout=15)
 
     sys.path.insert(0, str(ROOT / "plugins/hga/skills/app-review/scripts"))
@@ -133,7 +256,11 @@ def local(repo, target):
     case = freeze("local", head, {"tree": entries, "truncated": False}, review)
     active = recognize.active_library(recognize.LIBRARY.read_text(encoding="utf-8"),
                                       datetime.now(timezone.utc).date())
-    result = rank(case, active["patterns"], lambda oid: git("cat-file", "blob", oid), latency_target=target)
+    files = case["files"]
+    if filtered:
+        files = _inspection_pool(files, case["baseline"], case["original"]["status"] == "failed")
+    result = rank(case, active["patterns"], _batch_reader(git, files),
+                  latency_target=target, filtered=filtered)
     return dict(commit=head, path_check=case["original"]["status"], candidates=len(case["files"]),
                 match=result.card, suggestions=[dict(path=p, reason=result.reasons.get(p, "baseline"))
                                                 for p in result.paths])
@@ -143,9 +270,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo", type=Path, help="Local Git repository root, committed HEAD only")
     parser.add_argument("--latency-target", action="store_true", help="Confirm an explicit service latency target")
+    parser.add_argument("--filtered", action="store_true", help="Show only leads supported by local workload signals")
     args = parser.parse_args()
     try:
-        result = local(args.repo.resolve(), args.latency_target)
+        result = local(args.repo.resolve(), args.latency_target, filtered=args.filtered)
     except (ValueError, OSError, subprocess.SubprocessError):
         parser.error("Cannot read the committed tree or approved local library.")
     print(json.dumps(result, indent=2))
