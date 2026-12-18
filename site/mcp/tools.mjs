@@ -8,13 +8,18 @@ const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,47}$/);
 const day = z.iso.date();
 const count = z.int().nonnegative();
 const github = z.string().regex(/^https:\/\/github\.com\/hgahub\/hga-plugins\/[\w./#-]+$/);
+// Python's \w accepts Unicode letters and numbers. Keep the published pattern
+// portable across SDKs and check the pinned path with Unicode properties here.
+const citation = /^https:\/\/github\.com\/hgahub\/hga-plugins\/blob\/[a-f0-9]{40}\/([^\s?#\\]+)#L[0-9]+-L[0-9]+$/;
+const pinnedEvidence = z.string().regex(citation).refine((url) =>
+  citation.exec(url)?.[1].split("/").every((part) => /^[\p{L}\p{N}_-][\p{L}\p{N}_.-]*$/u.test(part)));
 const common = {
   id: slug, counterexample: text, limit: text, expires_on: day, withdrawn_on: day.nullable(),
 };
 const pattern = object({
   ...common, version: z.int().positive(), valid_from: day,
   applicability: object({ platform: text, check_id: text, build_system: text, condition: text }),
-  source: object({ review: github, evidence: github, cases: z.array(text).optional() }),
+  source: object({ review: github, evidence: pinnedEvidence, cases: z.array(text).optional() }),
   hypothesis: text, safe_test: text, expected_evidence: text,
 });
 const split = object({ refused: count, returned: count.optional() });
@@ -31,6 +36,17 @@ const review = object({
     counts: object({ lf: split, lfPartial: split, crlf: split, crlfPartial: split, inline: object({ masked: count }) }),
   }),
 });
+
+// Check every packaged record with the same schemas used for pages and details.
+export function validateSnapshot(snapshot) {
+  if (snapshot.schema !== 1) throw Error("Unknown snapshot");
+  for (const [key, schema] of [["patterns", pattern], ["reviews", review]]) {
+    for (const [index, item] of snapshot[key].entries()) {
+      if (!schema.safeParse(item).success) throw Error(`Invalid MCP record at ${key}[${index}]`);
+    }
+  }
+}
+
 const paging = {
   limit: z.int().min(1).max(10).optional().describe("Page size, default 5."),
   offset: count.max(9999).optional().describe("Start at 0 or use next_offset from the previous page."),

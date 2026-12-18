@@ -4,7 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { AjvJsonSchemaValidator } from "@modelcontextprotocol/sdk/validation/ajv";
 import { selection } from "../public/catalogue.mjs";
 import { projectStudy } from "../api/prepare.mjs";
-import { definitions, invoke } from "./tools.mjs";
+import { definitions, invoke, validateSnapshot } from "./tools.mjs";
 import { serve } from "./handler.mjs";
 import gateway from "./pages/gateway/_worker.js";
 
@@ -53,6 +53,40 @@ test("five closed read-only tools validate both sides with an independent JSON S
   assert.deepEqual(ask("search_patterns", calls.search_patterns).structuredContent.items, [card]);
   assert.ok(card.counterexample && card.expected_evidence && card.limit && card.source.review);
   assert.deepEqual(ask("search_reviews", calls.search_reviews).structuredContent.items, [result.to]);
+});
+
+test("pinned Unicode citations survive discovery schema validation, detail and paging", () => {
+  const data = structuredClone(sample);
+  const card = data.patterns[1];
+  const citation = card.source.evidence.replace(/[^/]+#L/, "árvíz_試験.py#L");
+  assert.notEqual(citation, card.source.evidence);
+  card.source.evidence = citation;
+  const page = ask("search_patterns", { limit: 2 }, data).structuredContent;
+  const detail = ask("get_pattern", { id: card.id }, data).structuredContent;
+  assert.deepEqual(page?.items, data.patterns.slice(0, 2));
+  assert.equal(page.next_offset, 2);
+  assert.equal(detail.item.source.evidence, citation);
+  const ajv = new AjvJsonSchemaValidator();
+  for (const [name, result] of [["search_patterns", page], ["get_pattern", detail]]) {
+    const { outputSchema } = definitions.find((tool) => tool.name === name);
+    assert.ok(ajv.getValidator(outputSchema)(result).valid);
+  }
+  validateSnapshot(data);
+  for (const path of ["../file.py", "a%2fb.py", "code?.py"]) {
+    card.source.evidence = citation.replace("árvíz_試験.py", path);
+    assert.ok(ask("get_pattern", { id: card.id }, data).isError);
+  }
+});
+
+test("packaging checks every record, including later pages, and allows full withdrawal", () => {
+  validateSnapshot({ schema: 1, patterns: [], reviews: [] });
+  const data = structuredClone(sample);
+  data.patterns = Array.from({ length: 11 }, (_, n) => ({ ...sample.patterns[0], id: "card-" + n }));
+  data.patterns.at(-1).id = "a".repeat(49);
+  assert.throws(() => validateSnapshot(data), /patterns\[10\]/);
+  const badReview = structuredClone(sample);
+  badReview.reviews.at(-1).source.sha256 = "private-marker";
+  assert.throws(() => validateSnapshot(badReview), /reviews\[1\]/);
 });
 
 test("bounded pages, empty search, inactive patterns and withdrawn or absent releases", () => {

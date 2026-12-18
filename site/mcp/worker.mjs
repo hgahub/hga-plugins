@@ -1,4 +1,4 @@
-import snapshot from "../api/snapshot.json";
+import snapshot from "./snapshot.json";
 import { serve } from "./handler.mjs";
 
 export default {

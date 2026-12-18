@@ -7,8 +7,8 @@
   "observability": { "enabled": false },
   "logpush": false,
   "build": {
-    "command": "node site/api/build.mjs",
-    "watch_dir": ["../../docs/recognize.json", "../../scripts/recognize.py", "../public/catalogue.mjs", "../api/prepare.mjs"]
+    "command": "node site/mcp/build.mjs",
+    "watch_dir": ["../../docs/recognize.json", "../../scripts/recognize.py", "../public/catalogue.mjs", "../api/prepare.mjs", "tools.mjs"]
   },
   "ratelimits": [
     { "name": "MCP_LIMIT", "namespace_id": "21401", "simple": { "limit": 60, "period": 60 } }

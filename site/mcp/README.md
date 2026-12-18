@@ -2,8 +2,11 @@
 
 Local candidate for [#214](https://github.com/hgahub/hga-plugins/issues/214).
 The proposed endpoint `https://mcp.duumbi.dev/mcp` is **not deployed**.
-The [API build](../api/README.md) creates a snapshot from pinned approvals.
-The private MCP Worker bundles that snapshot and uses the same
+The [MCP build](build.mjs) loads the same pinned approvals as the
+[API](../api/README.md). It checks every pattern and release against the
+tool output schemas before writing a separate snapshot. A mismatch stops the
+build and reports the collection and zero-based index. Pinned GitHub paths
+may include Unicode letters and numbers. The private Worker uses the same
 [v1 queries](../api/query.mjs) in memory. It never calls the API or follows
 links. The existing site, offline reviews and plugin packages have no dependency
 on this service.
