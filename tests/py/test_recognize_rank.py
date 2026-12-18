@@ -201,10 +201,38 @@ def test_go_launch_requires_matching_local_driver(ranker):
     assert not run(manifest.replace(b"shop", b"unrelated"), source).paths
     assert not run(manifest.replace(b"2m", b"0m"), source).paths
     assert not run(manifest, b"/*" + source + b"*/").paths
+    assert not run(manifest, source.replace(b'"shop":', b'other: true, // "shop":\n"else":')).paths
     assert not run(manifest, source.replace(b"http.MethodGet", b"other")).paths
     case["original"]["status"] = "failed"
     del files["other/main.go"]
     assert run(manifest, source).paths == ("bench/main.go", path)
+    with_url = source.replace(b'"shop":', b'"shop" :').replace(
+        b'http.MethodGet}', b'http.MethodGet, URL: "https://example.test/shop"}')
+    assert run(manifest, with_url).paths == ("bench/main.go", path)
+
+
+@pytest.mark.parametrize("source", [
+    b"package main\nvar x = 1 // http.MethodGet vegeta.Rate{ a.Attack(",
+    b'labels := map[string]int{"http.MethodGet": 1}\nrate := vegeta.Rate{Freq: 3}\na.Attack(t, rate, d, name)',
+    b"method := http.MethodGet\nrate := vegeta.Rate{Freq: 3} // a.Attack(t, rate, d, name)",
+    b'const doc = "http.MethodGet vegeta.Rate{Freq: 1} a.Attack(t, rate, d, name)"',
+    b"const doc = `http.MethodGet\nvegeta.Rate{Freq: 1}\na.Attack(t, rate, d, name)`",
+])
+def test_go_driver_requires_executable_signals(ranker, source):
+    from recognize_eval import library
+    case = dict(original=dict(status="failed", check_id=ranker.CHECK),
+                files={"bench/main.go": 1}, baseline=[])
+    result = ranker.rank(case, library(), lambda _: source, latency_target=True, filtered=True)
+    assert not result.paths
+
+
+def test_standalone_go_driver_needs_no_named_targets(ranker):
+    from recognize_eval import library
+    case = dict(original=dict(status="failed", check_id=ranker.CHECK),
+                files={"load.go": 1}, baseline=[])
+    raw = b'method := http.MethodGet\nrate := vegeta.Rate{Freq: 5}\na.Attack(t, rate, d, "demo")'
+    result = ranker.rank(case, library(), lambda _: raw, latency_target=True, filtered=True)
+    assert result.reasons == {"load.go": "vegeta-http-rate"}
 
 
 def test_git_batch_binary_framing_and_deduplication(ranker):

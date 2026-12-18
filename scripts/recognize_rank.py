@@ -117,8 +117,9 @@ def _filtered_hits(files, candidates, read):
             if reason:
                 hits[path] = reason
         if path.endswith(".go") and b"vegeta." in lower:
-            drivers[path] = _go_driver(raw)
-            if drivers[path]:
+            if path not in drivers:
+                drivers[path] = _go_driver(raw)
+            if drivers[path] is not None:
                 hits[path] = "vegeta-http-rate"
         if b"ko://" in lower and path.endswith((".yaml", ".yml")):
             # A Go image reference can point to an HTTP driver in the same pool.
@@ -133,19 +134,36 @@ def _filtered_hits(files, candidates, read):
     return hits
 
 
+# Skip Go literals and comments in a single pass so URLs do not start a
+# comment. Preserve simple quoted map keys for matching a launch target.
+GO_NONCODE = re.compile(
+    r'//[^\n]*|/\*.*?(?:\*/|\Z)|`[^`]*`?'
+    r'|"(?P<key>[\w.-]+)"\s*:'
+    r'|"(?:[^"\\\r\n]|\\[^\r\n])*"?'
+    r"|'(?:[^'\\\r\n]|\\[^\r\n])*'?", re.S,
+)
+
+
 def _go_driver(raw):
+    """Return possible launch targets, or None when no HTTP driver is present."""
     try:
         source = raw.decode("utf-8")
     except UnicodeDecodeError:
         return None
-    source = STRING_OR_BLOCK.sub(lambda match: match["quoted"] or " ", source)
-    source = "\n".join(line for line in source.splitlines() if not line.lstrip().startswith("//"))
-    if "http.Method" in source and "vegeta.Rate{" in source and ".Attack(" in source:
-        return source
+    targets = set()
+
+    def mask(match):
+        if match["key"] is not None:
+            targets.add(match["key"])
+        return " "
+
+    code = GO_NONCODE.sub(mask, source)
+    if "http.Method" in code and "vegeta.Rate{" in code and ".Attack(" in code:
+        return targets
     return None
 
 
-def _launches_driver(raw, folder, source):
+def _launches_driver(raw, folder, targets):
     try:
         manifest = raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -159,7 +177,7 @@ def _launches_driver(raw, folder, source):
     target = re.search(r'["\']--?target=([\w.-]+)["\']', args)
     if not target or not re.search(r'["\']--?duration=[1-9]\d*(?:ms|s|m|h)["\']', args):
         return False
-    return f'"{target[1]}":' in source
+    return target[1] in targets
 
 
 def rank(case, cards, read, *, platform="web-service", latency_target=False, filtered=False):

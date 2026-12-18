@@ -63,6 +63,12 @@ can still issue a concurrent batch. A JMeter concurrency plug-in in the Azure
 sample accounts for the fifth miss. The filter cannot infer all such behavior.
 Retire this cohort before tuning those rules.
 
+After the trial, [review #236](https://github.com/hgahub/hga-plugins/pull/236#discussion_r4978692558)
+identified a false match in a Go comment. The driver check now ignores
+comments and literals when looking for workload signals. Replaying all
+three trials reproduced every non-timing result. The table retains the
+original measurements.
+
 ## What was measured
 
 The offline times above are medians over 31 rotating batches after warm-up.
