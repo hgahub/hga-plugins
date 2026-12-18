@@ -1,5 +1,5 @@
 // Build from trusted repository code only. Never read a report, registry or dashboard.
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { isMaskingStudy, maskingResults, releases, studyCommit } from "../public/catalogue.mjs";
@@ -16,7 +16,9 @@ const approvals = new Map([
     digest: "f952428d33cf8eed49500f333c81da9c77d75223968696d3e0618253e43d1c37" }],
 ]);
 
-function project(r, { expires_on, withdrawn_on }) {
+// Format a catalogue study. Only prepareReviews checks publication rights.
+export function projectStudy(r, { expires_on, withdrawn_on }) {
+  if (!isMaskingStudy(r) || !r.sourcePR) throw Error("Unexpected evidence source");
   const { id, app, name, platform, version, build, reviewed, sourcePR, correctionPR } = r;
   const { sha256, counts } = maskingResults[version];
   const split = [counts.lf, counts.lfPartial, counts.crlf, counts.crlfPartial];
@@ -47,22 +49,35 @@ function validDay(value) {
 
 export function prepareReviews(rows) {
   return rows.filter((r) => approvals.has(r.id)).map((r) => {
-    if (!isMaskingStudy(r) || !r.sourcePR) throw Error("Unexpected evidence source");
     const approval = approvals.get(r.id);
     if (!validDay(approval.expires_on) || approval.expires_on <= r.reviewed ||
         (approval.withdrawn_on !== null && !validDay(approval.withdrawn_on)))
       throw Error("Invalid review window");
-    const review = project(r, approval);
+    const review = projectStudy(r, approval);
     const digest = createHash("sha256").update(JSON.stringify(review)).digest("hex");
     if (digest !== approval.digest) throw Error("Unapproved review revision");
     return review;
   });
 }
 
+// Probe separately so a rejected evidence file never triggers an interpreter retry.
+export function pythonCommand(platform = process.platform, probe = spawnSync) {
+  const candidates = platform === "win32"
+    ? [["python"], ["py", "-3"], ["python3"]]
+    : [["python3"], ["python"]];
+  for (const [command, ...args] of candidates) {
+    const result = probe(command, [...args, "-I", "-c", "import sys; print(sys.version_info >= (3, 9))"],
+      { encoding: "utf8", timeout: 5000 });
+    if (result.status === 0 && result.stdout.trim() === "True") return [command, ...args];
+  }
+  throw Error("Python 3.9 or later required");
+}
+
 export function prepare() {
   // The offline loader checks the entire library against its trusted pins first.
   const loader = fileURLToPath(new URL("../../scripts/recognize.py", import.meta.url));
-  const result = JSON.parse(execFileSync("python3", ["-I", loader], { encoding: "utf8" }));
+  const [command, ...args] = pythonCommand();
+  const result = JSON.parse(execFileSync(command, [...args, "-I", loader], { encoding: "utf8" }));
   if (result.schema !== 1 || !Array.isArray(result.patterns)) throw Error("Unknown library");
   return { schema: 1, patterns: result.patterns, reviews: prepareReviews(releases) };
 }

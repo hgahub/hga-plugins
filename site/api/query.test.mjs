@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { releases, maskingSummary, selection } from "../public/catalogue.mjs";
-import { prepare, prepareReviews } from "./prepare.mjs";
+import { prepare, prepareReviews, projectStudy, pythonCommand } from "./prepare.mjs";
 import { queryV1 } from "./query.mjs";
 import { serve } from "./handler.mjs";
 
@@ -11,10 +11,29 @@ const origin = "https://evidence.test/v1/";
 const from = "desktop-1-0-1", to = "desktop-1-0-2";
 const compare = "compare?from=" + from + "&to=" + to;
 const snapshot = prepare();
-// Exercise the pinned historical sample even after its live window closes.
-const sample = { ...snapshot, patterns: JSON.parse(readFileSync(
-  new URL("../../docs/recognize.json", import.meta.url))).patterns.sort((a, b) => a.id.localeCompare(b.id)) };
+// Historical query fixtures never enter the Worker or depend on current API approvals.
+const sample = {
+  schema: 1,
+  patterns: JSON.parse(readFileSync(new URL("../../docs/recognize-pilot/cards.json", import.meta.url)))
+    .patterns.sort((a, b) => a.id.localeCompare(b.id)),
+  reviews: selection("#release/" + from + "/" + to).map((r) =>
+    projectStudy(r, { expires_on: "2027-06-16", withdrawn_on: null })),
+};
 const query = (path, data = sample, day = "2026-12-18") => queryV1(new URL(origin + path), data, day);
+
+test("select an isolated Python 3.9+ before reading evidence, including Windows launcher-only installs", () => {
+  const probe = (available) => (command, args) => {
+    assert.deepEqual(args.slice(0, -1), command === "py" ? ["-3", "-I", "-c"] : ["-I", "-c"]);
+    return available[command] ?? { status: null, error: Error("ENOENT") };
+  };
+  const ready = { status: 0, stdout: "True\r\n" };
+  assert.deepEqual(pythonCommand("win32", probe({ python: ready })), ["python"]);
+  assert.deepEqual(pythonCommand("win32", probe({ python: { status: 49 }, py: ready })), ["py", "-3"]);
+  assert.deepEqual(pythonCommand("win32", probe({ python3: ready })), ["python3"]);
+  assert.deepEqual(pythonCommand("linux", probe({ python3: { status: 0, stdout: "False" }, python: ready })),
+    ["python"]);
+  assert.throws(() => pythonCommand("win32", probe({})), /Python 3.9/);
+});
 
 test("the API has no routes, private bindings, assets or Worker logging", () => {
   const config = JSON.parse(readFileSync(new URL("./wrangler.jsonc", import.meta.url)));
@@ -30,16 +49,17 @@ test("the API has no routes, private bindings, assets or Worker logging", () => 
 });
 
 test("only pinned publisher builds are eligible, including when a demo has a source PR", () => {
-  assert.deepEqual(snapshot.reviews.map((r) => r.id), [from, to]);
   assert.deepEqual(prepareReviews([{ ...releases.at(-1), sourcePR: 196 }]), []);
-  const [record] = selection("#release/" + from);
-  assert.throws(() => prepareReviews([{ ...record }]), /Unexpected evidence source/);
-  const old = record.build;
-  try {
-    record.build = "different";
-    assert.throws(() => prepareReviews([record]), /Unapproved review revision/);
-  } finally {
-    record.build = old;
+  for (const review of snapshot.reviews) {
+    const [record] = selection("#release/" + review.id);
+    assert.throws(() => prepareReviews([{ ...record }]), /Unexpected evidence source/);
+    const old = record.build;
+    try {
+      record.build = "different";
+      assert.throws(() => prepareReviews([record]), /Unapproved review revision/);
+    } finally {
+      record.build = old;
+    }
   }
   assert.equal(query("evidence/trails-20").status, 404);
   assert.equal(query("compare?from=trails-20&to=trails-21").status, 404);
@@ -162,6 +182,7 @@ test("no stale response on removal or outage, offline site and CLI stay availabl
     assert.equal(offline.status, status ? 2 : 0);
     assert.deepEqual(JSON.parse(offline.stdout), { schema: 1, ...expected });
   }
-  const offline = execFileSync("python3", ["-I", "scripts/recognize.py"], opts);
+  const [command, ...args] = pythonCommand();
+  const offline = execFileSync(command, [...args, "-I", "scripts/recognize.py"], opts);
   assert.deepEqual(JSON.parse(offline).patterns, snapshot.patterns);
 });

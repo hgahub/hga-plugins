@@ -10,6 +10,9 @@ this interface. Only the latency pattern has been evaluated across projects.
 
 From a trusted checkout with Node 22 and Python 3.9+, run the same query without
 a server, credentials or downloaded responses. Quote the path in the shell.
+On Windows the build and offline command probe `python`, `py -3` and `python3`
+in that order. Other systems try `python3` then `python`. The first supported
+interpreter runs the isolated loader once. A failed approval check stops the query.
 
 ```sh
 node site/api/offline.mjs '/v1/patterns?platform=web-service'
@@ -92,5 +95,9 @@ bash site/preflight.sh
 The second command installs disposable dependencies, builds from the repository
 root with Wrangler in dry-run mode and exercises the bundle and rate-limit
 binding in Miniflare. It also checks the other site services. No cloud account
-is required. For local HTTP use Wrangler 4.92.0 from the repository root with
+is required. Historical tests use the frozen pilot cards and a test window for
+the two catalogue studies. The bundle check uses current approvals and expects
+404 for removed details and comparisons. Never restore an approval to pass a test.
+
+For local HTTP use Wrangler 4.92.0 from the repository root with
 `wrangler dev --local --config site/api/wrangler.jsonc`. Keep the listener on loopback.

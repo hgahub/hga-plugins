@@ -27,10 +27,20 @@ try {
     (r.withdrawn_on === null || day < r.withdrawn_on));
   assert.deepEqual((await get("patterns")).items, snapshot.patterns.slice(0, 5));
   assert.deepEqual((await get("reviews")).items, active.slice(0, 5));
-  const pair = "compare?from=desktop-1-0-1&to=desktop-1-0-2";
-  if (["desktop-1-0-1", "desktop-1-0-2"].every((id) => active.some((r) => r.id === id)))
-    assert.equal((await get(pair)).returned_delta, -8);
-  else await get(pair, 404);
+  for (const id of ["latency-benchmark", "partial-handoff", "multiline-masking"]) {
+    const card = snapshot.patterns.find((r) => r.id === id);
+    const detail = await get("patterns/" + id, card ? 200 : 404);
+    if (card) assert.deepEqual(detail.item, card);
+  }
+  const ids = ["desktop-1-0-1", "desktop-1-0-2"];
+  for (const [left, right] of [ids, [...ids].reverse()]) {
+    const from = active.find((r) => r.id === left);
+    const to = active.find((r) => r.id === right);
+    const detail = await get("evidence/" + left, from ? 200 : 404);
+    if (from) assert.deepEqual(detail.item, from);
+    const pair = await get("compare?from=" + left + "&to=" + right, from && to ? 200 : 404);
+    if (from && to) assert.equal(pair.returned_delta, to.evidence.multiline.returned - from.evidence.multiline.returned);
+  }
   await get("evidence/trails-20", 404);
   await get("patterns?path=private", 400);
   // A burst can straddle a window boundary. Stop at the first rejection.
