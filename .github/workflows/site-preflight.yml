@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - "site/**"
+      - "docs/recognize.json"
+      - "docs/recognize-pilot/cards.json"
+      - "scripts/recognize.py"
       - "plugins/hga/skills/dashboard/**"
       - "plugins/hga/skills/issue/scripts/hga_issue.py"
       - "tests/dashboard.browser.mjs"
@@ -13,6 +16,9 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "docs/recognize.json"
+      - "docs/recognize-pilot/cards.json"
+      - "scripts/recognize.py"
       - "plugins/hga/skills/dashboard/**"
       - "plugins/hga/skills/issue/scripts/hga_issue.py"
       - "tests/dashboard.browser.mjs"
@@ -24,6 +30,31 @@ permissions:
   contents: read
 
 jobs:
+  offline-windows:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - name: Build and query evidence with only python.exe on PATH
+        shell: pwsh
+        run: |
+          $node = (Get-Command node.exe).Source
+          $venv = Join-Path $env:RUNNER_TEMP "offline-python"
+          python -m venv --without-pip $venv
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:Path = Join-Path $venv "Scripts"
+          & $node site/api/build.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $node --test site/api/query.test.mjs
+
   masking:
     runs-on: ubuntu-24.04
     timeout-minutes: 5

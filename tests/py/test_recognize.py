@@ -9,12 +9,23 @@ import pytest
 from conftest import load
 
 ROOT = Path(__file__).resolve().parents[2]
-recognize = load("recognize", str(ROOT / "scripts/recognize.py"))
+LOADER = str(ROOT / "scripts/recognize.py")
+PILOT = ROOT / "docs/recognize-pilot"
 
+# Historical cases use a separate module so the live loader never receives old approvals.
+recognize = load("recognize_historical", LOADER)
+recognize.REVIEWED = json.loads((PILOT / "approvals.json").read_text(encoding="utf-8"))
 START = date(2026, 12, 17)
-RAW = recognize.LIBRARY.read_text(encoding="utf-8")
+RAW = (PILOT / "cards.json").read_text(encoding="utf-8")
 BASE = "https://github.com/hgahub/hga-plugins/"
 SOURCE = json.loads(RAW)["patterns"][0]["source"]
+
+
+def test_current_library_matches_current_pins():
+    live = load("recognize_current", LOADER)
+    raw = live.LIBRARY.read_text(encoding="utf-8")
+    # Validation checks every record and pin, including inactive revisions.
+    live.active_library(raw, START)
 
 
 def test_reviewed_snapshot_and_sources():
