@@ -40,6 +40,15 @@ def build(dest):
     version = manifest["version"]
     if manifest["name"] != "hga-connected" or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Invalid Connected package name or version")
+    # Reject new entry points such as hooks in this remote-only package.
+    allowed = {"name", "version", "description", "author", "homepage", "repository", "license",
+               "keywords", "skills", "mcpServers", "interface", "extensions"}
+    extensions = manifest.get("extensions", {})
+    if (manifest.keys() - allowed or manifest.get("skills") != "./skills/"
+            or not isinstance(extensions, dict) or extensions.keys() != {"com.openai"}
+            or not isinstance(extensions["com.openai"], dict)
+            or extensions["com.openai"].keys() != {"review", "publication"}):
+        raise ValueError("Expected remote-only Connected manifest")
     server = {
         "url": "https://mcp.duumbi.dev/mcp",
         "extensions": {"com.openai": {"auth": {"type": "none"}}},

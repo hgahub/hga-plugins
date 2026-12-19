@@ -83,6 +83,15 @@ def test_build_boundaries(tmp_path):
     with zipfile.ZipFile(build(tmp_path / "clean", root)) as archive:
         assert ".env" not in archive.namelist()
         assert all(b"PRIVATE_MARKER" not in archive.read(n) for n in archive.namelist())
+    manifest = folder / "plugin.json"
+    original = manifest.read_bytes()
+    extensions = json.loads(original)["extensions"]
+    extensions["com.openai"]["requires_local_executor"] = True
+    for change in ({"skills": "./missing/"}, {"hooks": "./unused.json"}, {"extensions": extensions}):
+        modified = {**json.loads(original), **change}
+        manifest.write_text(json.dumps(modified), encoding="utf-8")
+        build(tmp_path / "reject", root, error=b"Expected remote-only Connected manifest")
+    manifest.write_bytes(original)
     config = folder / "mcp.json"
     data = json.loads(config.read_text(encoding="utf-8"))
     for extra in [

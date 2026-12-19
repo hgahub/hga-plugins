@@ -34,17 +34,27 @@ scenarios needed guidance. Nobody has verified the candidate via the portal.
 
 ## Reproduce the candidate
 
-From a clean checkout with Python 3.9 or later, use a fresh output directory.
+Run from a clean checkout in a POSIX shell with Python 3.9+, Node 22 and npm.
+Use a fresh output directory. Only the tests require pytest.
 
 ```sh
 python3 -I scripts/build_connected.py --output connected-artifact
-python3 -m pytest tests/py/test_connected_package.py -q
+work=$(mktemp -d)
+python3 -m venv "$work/venv"
+. "$work/venv/bin/activate"
+python -m pip install pytest
+python -m pytest tests/connected -q
+deactivate
 npm ci --prefix site/mcp --ignore-scripts
 node --test site/mcp/service.test.mjs
 node site/mcp/definitions.mjs
 ```
 
-Candidate: `HGA-Connected-1.0.0.zip` · SHA-256 `62813a19e2bf776f08a180fb7e7a9cd8073581eeb6c39961217f11a6aac9181e`
+Candidate: `HGA-Connected-1.0.0.zip` · SHA-256 `46ed8cea3b2d7da29c1a2ec05be66b09edb9d262011b8de4c0cd9e0e007c395b`
+
+PR and main CI check the separate `tests/connected` suite on Windows and Ubuntu.
+The Desktop tag workflow still runs all of `tests/py`. It skips the Connected
+step so a stale Connected digest cannot block the Desktop release.
 
 The ZIP contains seven regular files. Gitleaks 8.30.1 found no secrets after
 extraction. The archive has no executable, local MCP command or Desktop skill.
@@ -63,6 +73,11 @@ annotations. Its five results and an empty demo search matched offline queries
 in both text and structured content. The LF-terminated definitions export had
 SHA-256 `b33c2e9465888f4e3c3f36ed9ff54eb7f19636098bc08cd75ae8d3d5e0d8f93d`.
 This digest excludes the initialization instructions.
+
+The packaged skill now asks for missing IDs only for comparisons, preserves
+explicit filters and labels publisher tests without inferring an author.
+These changes passed local packaging and installation checks. The pilot below
+predates them and did not load the skill.
 
 One temporary ChatGPT conversation ran the [manifest prompts](../distribution/connected/plugin.json)
 with a shared constraint to use only the pilot, public inputs and short English
