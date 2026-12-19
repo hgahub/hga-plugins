@@ -1,7 +1,9 @@
 # HGA public evidence MCP
 
-The [#214](https://github.com/hgahub/hga-plugins/issues/214) trial ended with
-`https://mcp.duumbi.dev/mcp` **closed**. DNS and TLS remain in place.
+The [#214](https://github.com/hgahub/hga-plugins/issues/214) endpoint is
+`https://mcp.duumbi.dev/mcp`. Repository defaults keep ingress **closed**.
+Use the [operations checklist](operations.md) for a permanent deployment,
+monitoring, emergency shutdown and withdrawals.
 The [MCP build](build.mjs) loads the same pinned approvals as the
 [API](../api/README.md). It checks every pattern and release against the
 tool output schemas before writing a separate snapshot. A mismatch stops the
@@ -127,7 +129,7 @@ fixtures. The personal test plugin was disconnected.
   in the [eight-case report](../../docs/connected-readiness.md#trial-evidence)
   and the empty demo search. The SDK matched the full tool definitions and
   six responses. ChatGPT needed guidance on listing and ambiguous comparisons.
-  The revised initialization guidance has only been tested locally.
+  See the [subsequent #240 trial](../../docs/connected-readiness.md#desktop-retest) for the revised instructions.
 - Removed the probe receiver and both temporary bound deployments. Verified
   empty production services and variables, fail-open disabled, and no service
   on any retained deployment. The custom host, Pages host and four retained
@@ -187,7 +189,7 @@ Deploying a public gateway immediately admits anonymous requests. Leave
    Record sanitized results and exact definitions before assessing
    [review readiness](https://developers.openai.com/plugins/deploy/app-review).
 6. On failure restore the unbound closed configuration and verify shutdown
-   as above. Rebuild after unscheduled withdrawals, including the
-   API if deployed. Never roll back to data that revives withdrawn evidence.
+   as above. For an unscheduled withdrawal, close first and verify isolation
+   before rebuilding the affected services, including the API if deployed. Never roll back to data that revives withdrawn evidence.
    Verify both list and detail results and both comparison directions. If no
    safe bundle exists, keep the service unavailable.

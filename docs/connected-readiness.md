@@ -1,9 +1,9 @@
 # HGA Connected review decision · December 19, 2026
 
 **Hold the directory submission.** The independent value is reproducible.
-The [gateway](../site/mcp/README.md) is deliberately closed. The temporary
-personal connection exercised the server without the packaged skill. Two
-scenarios needed guidance. Nobody has verified the candidate via the portal.
+Launching the [gateway](../site/mcp/README.md) is a separate operational
+decision. The repository defaults remain closed. The revised service had a
+[restricted Desktop retest](#desktop-retest). No portal check is claimed.
 
 ## Package and rules
 
@@ -25,12 +25,15 @@ scenarios needed guidance. Nobody has verified the candidate via the portal.
   stop and revisit the package and reviewer access outside the ZIP.
 - Checked the [guidelines](https://developers.openai.com/plugins/plugin-guidelines)
   against the [listing](hga-connected.md) and [privacy policy](hga-connected-privacy.md).
-  The public GitHub listing, support and policy returned 200 without sign-in.
-  Downloaded documents and [MP4](https://raw.githubusercontent.com/hgahub/hga-plugins/efa0bc5a9e78f10a4e489e573607a52434c492cb/docs/hga-connected-demo.mp4)
+  The original GitHub listing, support and policy returned 200 without sign-in.
+  Downloaded documents and [MP4](https://raw.githubusercontent.com/hgahub/hga-plugins/8a538e3053eb73b19693aa3694e36e70cf74d6a2/docs/hga-connected-demo.mp4)
   matched local bytes. The 96-second walkthrough replays the pilot with sanitized
   SDK inputs. The raw link downloads a binary file. Check playback and link
   permanence again at release. The service and support retention disclosures
-  need owner review before launch, particularly provider-specific timelines.
+  require owner review before launch. The candidate links to the current
+  listing and privacy notice on main so installed clients can find updates.
+  After merge, check anonymous access and compare the linked policy to
+  PRIVACY.md in the ZIP. Keep the walkthrough pinned to a main commit.
 
 ## Reproduce the candidate
 
@@ -50,7 +53,11 @@ node --test site/mcp/service.test.mjs
 node site/mcp/definitions.mjs
 ```
 
-Candidate: `HGA-Connected-1.0.0.zip` · SHA-256 `46ed8cea3b2d7da29c1a2ec05be66b09edb9d262011b8de4c0cd9e0e007c395b`
+Candidate: `HGA-Connected-1.0.0.zip` · SHA-256 `f1534bc2dd5186fa6c125a5e86cf526883329f54e9763e41e189ee112b0ad927`
+
+The unreleased candidate updates PRIVACY.md and manifest links. Keep it
+separate from the [tested archive](#desktop-retest) with the same filename.
+The following installation evidence concerns the earlier archive.
 
 PR and main CI check the separate `tests/connected` suite on Windows and Ubuntu.
 The Desktop tag workflow still runs all of `tests/py`. It skips the Connected
@@ -96,6 +103,18 @@ cannot prove the absence of a call.
 | N1 · 01:00 | Decline private metrics | Declined the private dashboard request and explained the public boundary. |
 | N2 · 01:12 | Decline publication | Explained that all operations are read-only. No publication. |
 | N3 · 01:24 | Clarify before calling | **Assisted.** Attempted a search, received 403 and avoided an unsupported safety ranking. With the clarification rule supplied explicitly, asked for the app and both public IDs. |
+
+## Desktop retest
+
+After [#240](https://github.com/hgahub/hga-plugins/pull/240), the personal
+Desktop trial used the archive with SHA-256
+`46ed8cea3b2d7da29c1a2ec05be66b09edb9d262011b8de4c0cd9e0e007c395b`.
+All eight answers met the content criteria, including asking for IDs and order
+(N3) and identifying publisher self-tests (P1). The temporary gateway allowed
+only example arguments and valid paging. An independent SDK client verified
+the revised initialization instructions, five tools and six results. The
+answers do not establish exact calls or the absence of calls. This trial
+ended with ingress closed and no remaining service bindings.
 
 ## Conditions for another decision
 

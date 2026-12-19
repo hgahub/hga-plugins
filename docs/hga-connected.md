@@ -2,7 +2,8 @@
 
 Gábor Heizer · Developer Tools · Read-only · [Privacy and support](hga-connected-privacy.md)
 
-**Preview. The remote service is closed between authorized tests.**
+Remote lookups require the public HGA service to be online. If it is
+unavailable, try again later. An outage says nothing about a release.
 The [offline Desktop edition](app-review-desktop.md) remains independent.
 
 HGA Connected compares published studies without a checkout. For example,
