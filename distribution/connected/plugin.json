@@ -5,9 +5,9 @@
   "author": {
     "name": "Gábor Heizer",
     "email": "hga.posta@gmail.com",
-    "url": "https://github.com/hgahub/hga-plugins/blob/efa0bc5a9e78f10a4e489e573607a52434c492cb/docs/hga-connected.md"
+    "url": "https://github.com/hgahub/hga-plugins/blob/main/docs/hga-connected.md"
   },
-  "homepage": "https://github.com/hgahub/hga-plugins/blob/efa0bc5a9e78f10a4e489e573607a52434c492cb/docs/hga-connected.md",
+  "homepage": "https://github.com/hgahub/hga-plugins/blob/main/docs/hga-connected.md",
   "repository": "https://github.com/hgahub/hga-plugins",
   "license": "MIT",
   "keywords": [
@@ -26,9 +26,9 @@
     "capabilities": [
       "Read"
     ],
-    "websiteURL": "https://github.com/hgahub/hga-plugins/blob/efa0bc5a9e78f10a4e489e573607a52434c492cb/docs/hga-connected.md",
+    "websiteURL": "https://github.com/hgahub/hga-plugins/blob/main/docs/hga-connected.md",
     "supportURL": "https://github.com/hgahub/hga-plugins/issues",
-    "privacyPolicyURL": "https://github.com/hgahub/hga-plugins/blob/efa0bc5a9e78f10a4e489e573607a52434c492cb/docs/hga-connected-privacy.md",
+    "privacyPolicyURL": "https://github.com/hgahub/hga-plugins/blob/main/docs/hga-connected-privacy.md",
     "defaultPrompt": [
       "List published studies for hga-app-review with their release IDs.",
       "Find a testing hypothesis and a counterexample for a web-service."
@@ -88,7 +88,7 @@
             }
           ]
         },
-        "demo_recording_url": "https://raw.githubusercontent.com/hgahub/hga-plugins/efa0bc5a9e78f10a4e489e573607a52434c492cb/docs/hga-connected-demo.mp4",
+        "demo_recording_url": "https://raw.githubusercontent.com/hgahub/hga-plugins/8a538e3053eb73b19693aa3694e36e70cf74d6a2/docs/hga-connected-demo.mp4",
         "commerce": false
       },
       "publication": {
