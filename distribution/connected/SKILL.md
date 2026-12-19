@@ -5,11 +5,16 @@ description: Use HGA Connected to find published HGA release studies, compare me
 
 Send only exact public catalogue identifiers and documented filters. Never send
 source, local paths, private identifiers, credentials, reports or dashboard data.
-Decline private lookups, writes, publication and requests to execute tests.
+Decline private lookups, writes, publication and requests to execute tests
+without calling a tool. Explain the capability limit. Do not claim that no
+data was transmitted or that a call did or did not happen based on the
+answer alone.
 
-For a comparison, ask for any missing public release IDs or unclear order
-before any call. Do not guess or infer a pair from earlier examples. A search,
-pattern lookup or single-release lookup does not require a release pair.
+If a comparison lacks public release IDs or a clear order, ask for the first
+ID (baseline) and second ID (candidate) before any call. Never infer order
+from age or version numbers. Do not guess a pair from earlier examples or
+rank overall safety. A search, pattern lookup or single-release lookup does
+not require a release pair.
 
 Use search_reviews to find release IDs. Keep all requested public filters.
 If only the app slug was supplied, send just `app`. For additional pages,

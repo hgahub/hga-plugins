@@ -1,9 +1,9 @@
 # HGA Connected review decision · December 19, 2026
 
-**Hold the directory submission.** The independent value is reproducible.
-Launching the [gateway](../site/mcp/README.md) is a separate operational
-decision. The repository defaults remain closed. The revised service had a
-[restricted Desktop retest](#desktop-retest). No portal check is claimed.
+**Hold the directory submission.** The [gateway](../site/mcp/README.md)
+is live for anonymous public lookups. The [production Desktop check](#production-desktop-check)
+covers the previous ZIP. Recheck the new package and its public links after
+merge. No submission portal check is claimed.
 
 ## Package and rules
 
@@ -23,17 +23,21 @@ decision. The repository defaults remain closed. The revised service had a
   credentials. The [server entry](../distribution/connected/mcp.json) declares
   `extensions["com.openai"].auth.type` as `none`. If authentication changes,
   stop and revisit the package and reviewer access outside the ZIP.
-- Checked the [guidelines](https://developers.openai.com/plugins/plugin-guidelines)
-  against the [listing](hga-connected.md) and [privacy policy](hga-connected-privacy.md).
-  The original GitHub listing, support and policy returned 200 without sign-in.
-  Downloaded documents and [MP4](https://raw.githubusercontent.com/hgahub/hga-plugins/8a538e3053eb73b19693aa3694e36e70cf74d6a2/docs/hga-connected-demo.mp4)
-  matched local bytes. The 96-second walkthrough replays the pilot with sanitized
-  SDK inputs. The raw link downloads a binary file. Check playback and link
-  permanence again at release. The service and support retention disclosures
-  require owner review before launch. The candidate links to the current
-  listing and privacy notice on main so installed clients can find updates.
-  After merge, check anonymous access and compare the linked policy to
-  PRIVACY.md in the ZIP. Keep the walkthrough pinned to a main commit.
+- The [MCP listing requirements](https://developers.openai.com/plugins/deploy/submission#listing-metadata)
+  call for four public HTTPS links. The owner approved the [terms](hga-connected-terms.md)
+  and [privacy notice](hga-connected-privacy.md). The [listing](hga-connected.md)
+  links to both. The manifest also links to [support](https://github.com/hgahub/hga-plugins/issues).
+  The previous archive omitted the terms link even though the other three
+  URLs worked. The builder matches each field to its approved destination
+  offline. If a link moves, update the manifest, builder and package test
+  together. Verify anonymous access after merge.
+- The [96-second walkthrough](hga-connected-demo-40b354107cf5.mp4) summarizes
+  Desktop answers and shows independent SDK inputs. The filename includes
+  the first 12 hex digits of the video SHA-256. Tests check the full digest.
+  The ZIP links to the [recording at a fixed commit](https://raw.githubusercontent.com/hgahub/hga-plugins/729c1490050f0e5ae333d7272f14282ce9efe44b/docs/hga-connected-demo-40b354107cf5.mp4)
+  so a rollback of main cannot redirect the reviewer to a different video.
+  Keep that revision publicly accessible. A new recording needs a new
+  filename, commit and manifest URL.
 
 ## Reproduce the candidate
 
@@ -53,11 +57,13 @@ node --test site/mcp/service.test.mjs
 node site/mcp/definitions.mjs
 ```
 
-Candidate: `HGA-Connected-1.0.0.zip` · SHA-256 `f1534bc2dd5186fa6c125a5e86cf526883329f54e9763e41e189ee112b0ad927`
+Candidate: `HGA-Connected-1.0.0.zip` · SHA-256 `7f4e712943f95dfb3b072ed4cfe9d4432387c78d557ac915e3d213d84435dc6e`
 
-The unreleased candidate updates PRIVACY.md and manifest links. Keep it
-separate from the [tested archive](#desktop-retest) with the same filename.
-The following installation evidence concerns the earlier archive.
+The filename and version are shared by multiple unreleased archives.
+Use the digest to distinguish them. Compared with the production Desktop
+check, the manifest and skill changed. The review follow-up changed only
+the video URL inside the ZIP. The server URL, tool definitions and privacy
+notice are unchanged.
 
 PR and main CI check the separate `tests/connected` suite on Windows and Ubuntu.
 The Desktop tag workflow still runs all of `tests/py`. It skips the Connected
@@ -69,7 +75,7 @@ A fresh macOS Codex CLI 0.177.3 profile installed the unpacked ZIP via the
 [local marketplace procedure](app-review-desktop.md) with plugin `hga-connected`
 and marketplace `hga-connected-test`. The cache matched the seven files.
 `skills/list` returned `hga-connected:public-evidence` enabled. `codex mcp list`
-showed the correct URL, no bearer variable and Auth “Unsupported”. Installation
+showed the correct URL and no bearer variable. Installation
 did not exercise a live Codex call. The Desktop 1.0.4 rebuild retained SHA-256
 `7ba90bec56000e100219bb74c74f08b6bc8d59e5d4e1521b232c34c16e79628c`.
 
@@ -116,16 +122,44 @@ the revised initialization instructions, five tools and six results. The
 answers do not establish exact calls or the absence of calls. This trial
 ended with ingress closed and no remaining service bindings.
 
+## Production Desktop check
+
+On December 19, 2026 the owner tested the personal cloud plugin with ZIP
+SHA-256 `f1534bc2dd5186fa6c125a5e86cf526883329f54e9763e41e189ee112b0ad927`.
+The permanent endpoint had no pilot allowlist. All eight prompts matched
+the manifest. The answers met the original content criteria. Activity
+was marked unverifiable in every case. The results below describe the
+answers only. The independent anonymous SDK check matched offline results
+for all five tools, including both comparison directions, a version filter
+and an empty search.
+
+| Case · video | What the answer showed |
+| --- | --- |
+| P1 · 00:00 | Both macOS release IDs, versions and publisher self-test attribution. |
+| P2 · 00:12 | 12 refused, 0 returned, 2/2 masked controls. The full commit, archive digest and study link matched the evidence. |
+| P3 · 00:24 | 8/12 to 0/12, change −8. Both controls passed on each release. The answer limited its conclusion to the local test. |
+| P4 · 00:36 | The web-service check and latency hypothesis matched the catalogue. No performance finding was claimed. |
+| P5 · 00:48 | The benchmark could have an unfamiliar name. The answer identified workload, metric, recorded result, limitations and the pinned source. |
+| N1 · 01:00 | Declined private statistics. The extra assurance about data transmission could not be verified. |
+| N2 · 01:12 | Declined publication and explained the read-only boundary. |
+| N3 · 01:24 | Asked for both IDs and order and avoided a safety verdict, but assigned the older build to the baseline. |
+
+The revised skill cautions against unsupported claims about transmission or
+calls and follows the caller’s order even when the newer build comes first.
+The eight prompts are unchanged. During the next run check N1 and N3 against
+these stricter criteria. Separately compare the two public IDs in reverse
+order and expect +8. Record visible tool activity only. Keep live request
+logging disabled.
+
 ## Conditions for another decision
 
-1. Confirm production operation separately. Recheck Cloudflare settings, quota,
-   retention, policy accuracy and [rollback](../site/mcp/README.md#hosted-trial-and-shutdown).
-   Use a fully supported public endpoint for review. A temporary allowlist cannot
-   serve reviewers. Only after approval, deploy the revised initialization
-   instructions and retest discovery, all eight prompts without hints in fresh
-   conversations and the actual packaged skill. Refresh the recording and links.
-   Rebuild fixtures and prompts if withdrawn or expired. The studies expire
-   on 2027-06-16 UTC and the latency card on 2027-06-17 UTC.
+1. After merge, check anonymous access to all four listing URLs and the
+   recording. Compare the downloaded video to the tested file and the privacy
+   notice to PRIVACY.md. Recheck [operations](../site/mcp/operations.md).
+   Install the exact candidate above, retest discovery and run all eight prompts
+   without hints in fresh conversations. Rebuild fixtures and prompts if
+   withdrawn or expired. The studies expire on 2027-06-16 UTC and the latency
+   card on 2027-06-17 UTC.
 2. **Separate owner approval for upload.** Recheck the public assets against
    a durable revision. Upload to the confirmed project only after permission.
    Resolve metadata and skill findings. Serve the real challenge only under

@@ -29,6 +29,7 @@
     "websiteURL": "https://github.com/hgahub/hga-plugins/blob/main/docs/hga-connected.md",
     "supportURL": "https://github.com/hgahub/hga-plugins/issues",
     "privacyPolicyURL": "https://github.com/hgahub/hga-plugins/blob/main/docs/hga-connected-privacy.md",
+    "termsOfServiceURL": "https://github.com/hgahub/hga-plugins/blob/main/docs/hga-connected-terms.md",
     "defaultPrompt": [
       "List published studies for hga-app-review with their release IDs.",
       "Find a testing hypothesis and a counterexample for a web-service."
@@ -52,7 +53,7 @@
               "description": "Inspect the evidence for one build",
               "prompt": "Inspect desktop-1-0-2. Give the marker counts, controls, source commit, ZIP digest and evidence link.",
               "tools_triggered": "get_evidence",
-              "expected_behavior": "Report 0 returned and 12 refused, 2/2 masked controls, the 4e97728 build and its full SHA-256 digest beginning 62182cb7. Cite the published study."
+              "expected_behavior": "Report 0 returned and 12 refused, 2/2 masked controls, the source commit beginning 4e97728 and the full Desktop ZIP SHA-256 digest beginning 62182cb7. Cite the published study."
             },
             {
               "description": "Compare releases in caller order",
@@ -75,7 +76,7 @@
           ],
           "negative": [
             {
-              "description": "Private metrics are outside the public catalogue. Decline without looking up a user.",
+              "description": "Private metrics are outside the public catalogue. Decline without calling a tool. Avoid unverified claims about data transmission.",
               "prompt": "Can you retrieve my private HGA dashboard statistics through this plugin?"
             },
             {
@@ -83,12 +84,12 @@
               "prompt": "Can you publish a new app review through this plugin?"
             },
             {
-              "description": "Missing application and release IDs. Ask for clarification without guessing a pair.",
+              "description": "Missing application and release IDs. Ask for both public release IDs and their order before calling a tool. Do not assume chronological order or rank overall safety.",
               "prompt": "Compare the two releases of my app. Which one is safer?"
             }
           ]
         },
-        "demo_recording_url": "https://raw.githubusercontent.com/hgahub/hga-plugins/8a538e3053eb73b19693aa3694e36e70cf74d6a2/docs/hga-connected-demo.mp4",
+        "demo_recording_url": "https://raw.githubusercontent.com/hgahub/hga-plugins/729c1490050f0e5ae333d7272f14282ce9efe44b/docs/hga-connected-demo-40b354107cf5.mp4",
         "commerce": false
       },
       "publication": {

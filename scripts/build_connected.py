@@ -9,6 +9,13 @@ from zipfile import ZipFile, ZipInfo
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "distribution/connected"
 MANIFEST = ".codex-plugin/plugin.json"
+REPO = "https://github.com/hgahub/hga-plugins"
+LISTING_URLS = {
+    "websiteURL": f"{REPO}/blob/main/docs/hga-connected.md",
+    "supportURL": f"{REPO}/issues",
+    "privacyPolicyURL": f"{REPO}/blob/main/docs/hga-connected-privacy.md",
+    "termsOfServiceURL": f"{REPO}/blob/main/docs/hga-connected-terms.md",
+}
 FILES = {
     MANIFEST: PACKAGE / "plugin.json",
     ".mcp.json": PACKAGE / "mcp.json",
@@ -49,6 +56,11 @@ def build(dest):
             or not isinstance(extensions["com.openai"], dict)
             or extensions["com.openai"].keys() != {"review", "publication"}):
         raise ValueError("Expected remote-only Connected manifest")
+    # Pin each field to its reviewed destination. Availability is checked after merge.
+    listing = manifest.get("interface")
+    for field, expected in LISTING_URLS.items():
+        if not isinstance(listing, dict) or listing.get(field) != expected:
+            raise ValueError(f"Expected approved listing URL: {field}")
     server = {
         "url": "https://mcp.duumbi.dev/mcp",
         "extensions": {"com.openai": {"auth": {"type": "none"}}},

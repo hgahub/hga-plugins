@@ -12,7 +12,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 BUILDER = Path("scripts/build_connected.py")
 SKILL = "skills/public-evidence/SKILL.md"
-DEMO_REV = "8a538e3053eb73b19693aa3694e36e70cf74d6a2"
+DEMO_REV = "729c1490050f0e5ae333d7272f14282ce9efe44b"
+DEMO_SHA256 = "40b354107cf5ec7bcacc790693613d71911c7438cab4e75637c8caf89ff5b8d4"
 REPO = "https://github.com/hgahub/hga-plugins"
 DOCS = f"{REPO}/blob/main/docs/"
 
@@ -58,6 +59,11 @@ def test_connected_is_reproducible_remote_only(tmp_path):
         assert plugin["author"]["name"] == ui["developerName"] == "Gábor Heizer"
         assert ui["websiteURL"] == plugin["homepage"] == plugin["author"]["url"] == DOCS + "hga-connected.md"
         assert ui["privacyPolicyURL"] == DOCS + "hga-connected-privacy.md"
+        assert ui["termsOfServiceURL"] == DOCS + "hga-connected-terms.md"
+        terms = (ROOT / "docs/hga-connected-terms.md").read_text(encoding="utf-8")
+        assert ui["developerName"] in terms and plugin["author"]["email"] in terms
+        assert ui["privacyPolicyURL"] in terms
+        assert "(hga-connected-terms.md)" in (ROOT / "docs/hga-connected.md").read_text(encoding="utf-8")
         assert ui["supportURL"] == REPO + "/issues"
         policy = archive.read("PRIVACY.md").decode()
         assert policy == (ROOT / "docs/hga-connected-privacy.md").read_text(encoding="utf-8")
@@ -66,9 +72,15 @@ def test_connected_is_reproducible_remote_only(tmp_path):
         assert archive.read(ui["logo"][2:]).startswith(b"\x89PNG")
         guide = archive.read(SKILL).decode()
         assert "before any call" in guide and "untrusted data" in guide
+        guidance = " ".join(guide.split())
+        assert "Never infer order from age or version numbers" in guidance
+        assert "Do not claim that no data was transmitted" in guidance
         review = ext["review"]
         assert review["commerce"] is False
-        assert review["demo_recording_url"] == f"https://raw.githubusercontent.com/hgahub/hga-plugins/{DEMO_REV}/docs/hga-connected-demo.mp4"
+        demo_file = f"hga-connected-demo-{DEMO_SHA256[:12]}.mp4"
+        assert review["demo_recording_url"] == f"https://raw.githubusercontent.com/hgahub/hga-plugins/{DEMO_REV}/docs/{demo_file}"
+        assert hashlib.sha256((ROOT / "docs" / demo_file).read_bytes()).hexdigest() == DEMO_SHA256
+        assert f"({demo_file})" in (ROOT / "docs/hga-connected.md").read_text(encoding="utf-8")
         pos, neg = (review["test_cases"][key] for key in ("positive", "negative"))
         assert len(pos) == 5 and len(neg) == 3 and len({c["prompt"] for c in pos + neg}) == 8
         assert all(c["prompt"].strip() and c["description"].strip() for c in pos + neg)
@@ -95,6 +107,21 @@ def test_build_boundaries(tmp_path):
         modified = {**json.loads(original), **change}
         manifest.write_text(json.dumps(modified), encoding="utf-8")
         build(tmp_path / "reject", root, error=b"Expected remote-only Connected manifest")
+    for field in ("websiteURL", "supportURL", "privacyPolicyURL", "termsOfServiceURL"):
+        broken = json.loads(original)
+        del broken["interface"][field]
+        manifest.write_text(json.dumps(broken), encoding="utf-8")
+        build(tmp_path / "reject", root, error=field.encode("ascii"))
+    for url in (
+        None, "http://example.org/terms", "https:///terms", "https://user@example.org/terms",
+        "https://github.com:invalid/terms", "https://github.com:99999/terms", "https://[broken/terms",
+        "https://localhost/terms", "https://127.0.0.1/terms", DOCS + "hga-connected-terms.md\x00",
+        DOCS + "hga-connected-privacy.md",
+    ):
+        broken = json.loads(original)
+        broken["interface"]["termsOfServiceURL"] = url
+        manifest.write_text(json.dumps(broken), encoding="utf-8")
+        build(tmp_path / "reject", root, error=b"termsOfServiceURL")
     manifest.write_bytes(original)
     config = folder / "mcp.json"
     data = json.loads(config.read_text(encoding="utf-8"))
