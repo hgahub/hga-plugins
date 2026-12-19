@@ -122,34 +122,47 @@ deleting the project, remove the Azure CNAME first and allow caches to expire.
 
 ## Reopening after owner approval
 
-1. Confirm domain ownership and availability, the dedicated quota namespace
-   `21401`, log settings, disabled previews, cache rules and rollback targets.
-   Deploy the [private Worker](wrangler.jsonc) without routes or workers.dev.
-   Update the existing Pages project from [site/mcp/pages](pages/wrangler.jsonc)
-   with only the gateway output and the [EVIDENCE service binding](https://developers.cloudflare.com/pages/functions/bindings/).
-   Run Pages tooling from that directory so it discovers its own configuration.
-   Keep the existing `hga.duumbi.dev` site and its DNS unchanged.
-2. Keep the [Pages custom domain](https://developers.cloudflare.com/pages/configuration/custom-domains/)
-   associated with the corresponding subdomain CNAME in Azure DNS via
-   [duumbi-infra](https://github.com/hgahub/duumbi-infra). Confirm TLS and
-   trusted forwarding of the original connection IP, quota behavior, anonymous
-   discovery and rejection of other hosts and paths. Keep the route disabled
-   if the identity or privacy checks fail.
-3. For an authorized [domain verification](https://developers.openai.com/plugins/deploy/submission),
-   first check existing challenges. Never overwrite an existing value or
-   concatenate tokens. Set only the exact portal value in the gateway's
+The [Pages custom domain](https://developers.cloudflare.com/pages/configuration/custom-domains/)
+already has its [Azure CNAME](https://github.com/hgahub/duumbi-infra).
+Deploying a public gateway immediately admits anonymous requests. Leave
+`hga.duumbi.dev` and both DNS records unchanged.
+
+1. **Prepare with ingress closed.** Rebuild from current approvals. Deploy the
+   [private Worker](wrangler.jsonc) without routes, previews or workers.dev.
+   Deploy the [gateway](pages/wrangler.jsonc) from `site/mcp/pages` with its
+   [EVIDENCE service binding](https://developers.cloudflare.com/pages/functions/bindings/)
+   and checked-in [Wrangler variables](https://developers.cloudflare.com/pages/functions/wrangler-configuration/).
+   Verify `MCP_INGRESS=closed`, `MCP_CHALLENGE=disabled`, valid TLS and empty
+   404s for POST and GET on `/mcp` and GET on the challenge path. Check the
+   actual production bindings for any previous challenge. A 404 can hide one.
+2. **Check before release.** Record owner approval, provider retention and
+   logging settings, cache rules, quota namespace `21401` and the closed
+   deployment to restore. Verify original connection IP forwarding through
+   the same Pages-to-Worker path with an isolated operator-only probe.
+   Compare at the receiver without logging the address. A working quota
+   alone cannot prove the identity of the caller. If any check is missing
+   or fails, stop and restore the unbound closed configuration above.
+3. **Open explicitly.** In a disposable release copy of `site/mcp/pages`,
+   change only `vars.MCP_INGRESS` to `public` and deploy that copy. Keep the
+   repository defaults closed. Verify anonymous discovery, quota behavior
+   and rejection of other hosts and paths. Keep `MCP_CHALLENGE` disabled
+   outside an authorized verification.
+4. For an authorized [domain verification](https://developers.openai.com/plugins/deploy/submission),
+   check existing challenges first. Never overwrite an existing value or
+   concatenate tokens. Enable `MCP_CHALLENGE=enabled` only with the exact
+   authorized portal value in the gateway's
    `OPENAI_APPS_CHALLENGE` binding. The fixture accepts 1–512 URL-safe characters
    from `A-Z a-z 0-9 . _ ~ -`. Stop if the real format differs. Check GET
    `/.well-known/openai-apps-challenge` on the MCP host for just the token as
    plain text with no newline. An unset binding returns 404. Keep real values
-   out of Git, logs and notes.
-4. Repeat the trials using a remote SDK client and [ChatGPT](https://developers.openai.com/apps-sdk/deploy/connect-chatgpt/).
+   out of Git, logs and notes. Disable challenge serving after verification.
+5. Repeat the trials using a remote SDK client and [ChatGPT](https://developers.openai.com/apps-sdk/deploy/connect-chatgpt/).
    Confirm the actual arguments contain only public filters. Check citations,
    refusals, empty results, stale evidence, recovery and an isolated rollback.
    Record sanitized results and exact definitions before assessing
    [review readiness](https://developers.openai.com/plugins/deploy/app-review).
-5. On failure disable ingress or restore a known-good gateway and Worker with
-   **current approvals**. Rebuild after unscheduled withdrawals, including the
+6. On failure restore the unbound closed configuration and verify shutdown
+   as above. Rebuild after unscheduled withdrawals, including the
    API if deployed. Never roll back to data that revives withdrawn evidence.
    Verify both list and detail results and both comparison directions. If no
    safe bundle exists, keep the service unavailable.
