@@ -1,7 +1,7 @@
 # HGA public evidence MCP
 
-Local candidate for [#214](https://github.com/hgahub/hga-plugins/issues/214).
-The proposed endpoint `https://mcp.duumbi.dev/mcp` is **not deployed**.
+The [#214](https://github.com/hgahub/hga-plugins/issues/214) trial ended with
+`https://mcp.duumbi.dev/mcp` **closed**. DNS and TLS remain in place.
 The [MCP build](build.mjs) loads the same pinned approvals as the
 [API](../api/README.md). It checks every pattern and release against the
 tool output schemas before writing a separate snapshot. A mismatch stops the
@@ -101,17 +101,36 @@ details and comparisons. Historical fixtures remain independent of live pins.
   Pages logs, analytics, security events, access and retention before hosting.
   Record actual settings and retention for #215. Do not promise zero retention.
 
-## After merge and owner approval
+## Hosted trial and shutdown
 
-1. Confirm domain ownership and availability, the unused quota namespace
+On 2026-12-19 the private Worker built from `804a35c` passed cold validation.
+The anonymous TypeScript SDK discovered all five tools over HTTPS and their
+results matched the offline queries. ChatGPT returned the same signed delta,
+controls and source, the latency card with its counterexample, and an empty
+demo search. These checks cover public examples. The ChatGPT activity view
+did not establish the exact wire payload. Expiry and withdrawal used local
+fixtures. The personal test plugin was disconnected.
+
+To park the hostname, deploy the [closed configuration](closed/wrangler.jsonc)
+from `site/mcp/closed` to the same Pages project on its production branch.
+It serves empty 404s and declares zero services. A Pages rollback restored
+the 404 handler during the trial but left the project service binding set.
+Check both the canonical deployment and production configuration for absent
+services. Verify TLS, POST and GET on `/mcp`, the challenge path and Pages
+aliases. Keep the Worker private. Before ever detaching the hostname or
+deleting the project, remove the Azure CNAME first and allow caches to expire.
+
+## Reopening after owner approval
+
+1. Confirm domain ownership and availability, the dedicated quota namespace
    `21401`, log settings, disabled previews, cache rules and rollback targets.
    Deploy the [private Worker](wrangler.jsonc) without routes or workers.dev.
-   Create the dedicated Pages project from [site/mcp/pages](pages/wrangler.jsonc)
+   Update the existing Pages project from [site/mcp/pages](pages/wrangler.jsonc)
    with only the gateway output and the [EVIDENCE service binding](https://developers.cloudflare.com/pages/functions/bindings/).
    Run Pages tooling from that directory so it discovers its own configuration.
    Keep the existing `hga.duumbi.dev` site and its DNS unchanged.
-2. Associate the [Pages custom domain](https://developers.cloudflare.com/pages/configuration/custom-domains/)
-   before adding the corresponding subdomain CNAME in Azure DNS via
+2. Keep the [Pages custom domain](https://developers.cloudflare.com/pages/configuration/custom-domains/)
+   associated with the corresponding subdomain CNAME in Azure DNS via
    [duumbi-infra](https://github.com/hgahub/duumbi-infra). Confirm TLS and
    trusted forwarding of the original connection IP, quota behavior, anonymous
    discovery and rejection of other hosts and paths. Keep the route disabled
@@ -129,7 +148,6 @@ details and comparisons. Historical fixtures remain independent of live pins.
    refusals, empty results, stale evidence, recovery and an isolated rollback.
    Record sanitized results and exact definitions before assessing
    [review readiness](https://developers.openai.com/plugins/deploy/app-review).
-   Neither remote access nor ChatGPT compatibility has been verified.
 5. On failure disable ingress or restore a known-good gateway and Worker with
    **current approvals**. Rebuild after unscheduled withdrawals, including the
    API if deployed. Never roll back to data that revives withdrawn evidence.
