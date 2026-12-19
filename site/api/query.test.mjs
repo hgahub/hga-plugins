@@ -87,6 +87,22 @@ test("combine public filters before pagination, with no free text or demo fallba
     assert.deepEqual(query(path), { items: [], next_offset: null });
 });
 
+test("Worker import does not require a live clock before the first request", () => {
+  // A fresh module graph prevents an earlier catalogue import from hiding the failure.
+  execFileSync(process.execPath, ["--input-type=module", "-e",
+    'Date.now = () => 0; await import("./query.mjs");'], { cwd: new URL(".", import.meta.url) });
+});
+
+test("snapshot comparisons require matching apps, platforms and evidence kinds", () => {
+  for (const key of ["app", "platform", "kind"]) {
+    const data = structuredClone(sample);
+    const other = data.reviews[1];
+    if (key === "kind") other.evidence.kind = "other";
+    else other[key] = "other";
+    assert.equal(query(compare, data).status, 404);
+  }
+});
+
 test("comparisons preserve direction, controls, counts, source and limitations", () => {
   const result = query(compare);
   assert.equal(result.returned_delta, -8);

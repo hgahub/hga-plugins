@@ -2,5 +2,6 @@
   "name": "hga-evidence-gateway",
   "pages_build_output_dir": "./gateway",
   "compatibility_date": "2026-05-01",
+  "vars": { "MCP_INGRESS": "closed", "MCP_CHALLENGE": "disabled" },
   "services": [{ "binding": "EVIDENCE", "service": "hga-evidence-mcp" }]
 }

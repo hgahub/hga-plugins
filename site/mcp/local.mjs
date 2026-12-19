@@ -36,7 +36,7 @@ const cases = {
   get_evidence: sample({ id: to }, "evidence/" + to),
 };
 
-function options(script) {
+function options(script, vars = pages.vars) {
   return {
     host: "127.0.0.1", compatibilityDate: config.compatibility_date,
     workers: [
@@ -46,12 +46,13 @@ function options(script) {
           return env.FRONT.fetch(new Request("https://mcp.duumbi.dev" + url.pathname + url.search, request));
         } }` },
       { name: pages.name, modules: true, script: gateway, serviceBindings: { [binding]: service },
-        bindings: { OPENAI_APPS_CHALLENGE: "fixture_214" } },
+        bindings: { ...vars, OPENAI_APPS_CHALLENGE: "fixture_214" } },
       { name: service, modules: true, script, ratelimits: { [name]: { simple } } },
     ],
   };
 }
 const mf = new Miniflare(options(deployed));
+const publicTrial = { MCP_INGRESS: "public", MCP_CHALLENGE: "enabled" };
 async function exercise() {
   const endpoint = new URL("/mcp", await mf.ready);
   const transport = new StreamableHTTPClientTransport(endpoint, {
@@ -85,6 +86,13 @@ async function exercise() {
 }
 
 try {
+  // Stop before cutover, with the real service binding and a leftover fixture.
+  for (const [method, path] of [["POST", "/mcp"], ["GET", "/.well-known/openai-apps-challenge"]]) {
+    const res = await mf.dispatchFetch("https://local.test" + path, { method });
+    assert.equal(res.status, 404);
+    assert.equal(await res.text(), "");
+  }
+  await mf.setOptions(options(deployed, publicTrial));
   const endpoint = await exercise();
   const challenge = await fetch(new URL("/.well-known/openai-apps-challenge", endpoint));
   assert.equal(await challenge.text(), "fixture_214");
@@ -96,11 +104,11 @@ try {
     child.stdin.end(JSON.stringify(cases));
     assert.equal((await done)[0], 0);
   }
-  await mf.setOptions(options("export default {fetch(){return new Response(null,{status:503})}}"));
+  await mf.setOptions(options("export default {fetch(){return new Response(null,{status:503})}}", publicTrial));
   assert.equal((await mf.dispatchFetch("https://local.test/mcp", { method: "POST" })).status, 503);
   const offline = execFileSync(process.execPath, ["site/api/offline.mjs", "/v1/reviews?app=hga-app-review"]);
   assert.deepEqual(JSON.parse(offline), cases.search_reviews[1]);
-  await mf.setOptions(options(deployed));
+  await mf.setOptions(options(deployed, publicTrial));
   await exercise();
   // Allow for straddling a quota window. Exercise the real local binding.
   let blocked = false;

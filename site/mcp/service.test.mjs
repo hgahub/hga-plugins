@@ -7,6 +7,7 @@ import { projectStudy } from "../api/prepare.mjs";
 import { definitions, invoke, validateSnapshot } from "./tools.mjs";
 import { serve } from "./handler.mjs";
 import gateway from "./pages/gateway/_worker.js";
+import closed from "./closed/gateway/_worker.js";
 
 // Independent historical fixtures never determine the live publication list.
 const json = (file) => JSON.parse(readFileSync(new URL(file, import.meta.url)));
@@ -175,6 +176,47 @@ test("stateless bounded Streamable HTTP, origin and quota checks, outage", async
     await send(list, 404, { url: new URL(path, endpoint) });
 });
 
+test("closed Pages deployment keeps the same project with no bindings or public responses", async () => {
+  const pages = json("./pages/wrangler.jsonc");
+  assert.deepEqual(json("./closed/wrangler.jsonc"), {
+    name: pages.name, compatibility_date: pages.compatibility_date, pages_build_output_dir: "./gateway", services: [],
+  });
+  assert.deepEqual(readdirSync(new URL("./closed/gateway/", import.meta.url)), ["_worker.js"]);
+  const env = { OPENAI_APPS_CHALLENGE: "fixture", EVIDENCE: { fetch: () => assert.fail("unexpected forwarding") } };
+  for (const [method, path] of [["POST", "/mcp"], ["GET", "/mcp"], ["GET", "/.well-known/openai-apps-challenge"]]) {
+    const res = await closed.fetch(new Request(new URL(path, endpoint), { method }), env);
+    assert.equal(res.status, 404);
+    assert.equal(res.headers.get("cache-control"), "no-store");
+    assert.equal(await res.text(), "");
+  }
+});
+
+test("binding a service to the existing hostname requires a separate public release", async () => {
+  const { vars } = json("./pages/wrangler.jsonc");
+  assert.deepEqual(vars, { MCP_INGRESS: "closed", MCP_CHALLENGE: "disabled" });
+  const request = new Request(endpoint, { method: "POST" });
+  const challenge = new Request(new URL("/.well-known/openai-apps-challenge", endpoint));
+  let calls = 0;
+  const bindings = {
+    OPENAI_APPS_CHALLENGE: "stale_fixture",
+    EVIDENCE: { fetch() { calls++; return new Response("fixture"); } },
+  };
+  for (const settings of [vars, {}, { MCP_INGRESS: "true" }, { MCP_CHALLENGE: "enabled" },
+    { MCP_INGRESS: "closed", MCP_CHALLENGE: "enabled" }]) {
+    for (const req of [request, new Request(endpoint), challenge]) {
+      const res = await gateway.fetch(req, { ...bindings, ...settings });
+      assert.equal(res.status, 404);
+      assert.equal(res.headers.get("cache-control"), "no-store");
+      assert.equal(await res.text(), "");
+    }
+  }
+  assert.equal(calls, 0);
+  const released = { ...bindings, ...vars, MCP_INGRESS: "public" };
+  assert.equal((await gateway.fetch(challenge, released)).status, 404);
+  assert.equal(await (await gateway.fetch(request, released)).text(), "fixture");
+  assert.equal(calls, 1);
+});
+
 test("dedicated host and exact single challenge. Existing sites and private services stay separate", async () => {
   const config = json("./wrangler.jsonc");
   assert.deepEqual(Object.keys(config).sort(), ["build", "compatibility_date", "logpush", "main", "name",
@@ -187,7 +229,7 @@ test("dedicated host and exact single challenge. Existing sites and private serv
   assert.deepEqual(readdirSync(new URL(pages.pages_build_output_dir, new URL("./pages/", import.meta.url))), ["_worker.js"]);
   const path = "/.well-known/openai-apps-challenge";
   const probe = (token, url = new URL(path, endpoint)) =>
-    gateway.fetch(new Request(url), { OPENAI_APPS_CHALLENGE: token });
+    gateway.fetch(new Request(url), { MCP_INGRESS: "public", MCP_CHALLENGE: "enabled", OPENAI_APPS_CHALLENGE: token });
   const fixture = "one_test-token.214";
   const res = await probe(fixture);
   assert.equal(res.status, 200);
