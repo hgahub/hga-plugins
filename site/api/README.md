@@ -1,8 +1,10 @@
 # Public evidence API v1
 
 This read-only Worker is a local candidate for [#213](https://github.com/hgahub/hga-plugins/issues/213).
-It has no public route. The static site and the API share the [catalogue](../public/catalogue.mjs)
-filters, release selection and comparison rules. The site makes no API calls.
+It has no public route. The build validates the [catalogue](../public/catalogue.mjs)
+and projects approved records. The API and MCP Workers query the snapshot using
+the UTC request date. This keeps browser-side date checks out of Worker startup.
+The site makes no API calls.
 The [third Recognize trial](../../docs/recognize-filter/README.md) justified testing
 this interface. Only the latency pattern has been evaluated across projects.
 
