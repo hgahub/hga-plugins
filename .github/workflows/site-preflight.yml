@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "site/**"
+      - "distribution/connected/plugin.json"
       - "docs/recognize.json"
       - "docs/recognize-pilot/cards.json"
       - "scripts/recognize.py"
@@ -16,6 +17,7 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "distribution/connected/plugin.json"
       - "docs/recognize.json"
       - "docs/recognize-pilot/cards.json"
       - "scripts/recognize.py"

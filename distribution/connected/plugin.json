@@ -1,0 +1,99 @@
+{
+  "name": "hga-connected",
+  "version": "1.0.0",
+  "description": "Compare public HGA release studies and inspect testing hypotheses with their sources and limitations.",
+  "author": {
+    "name": "Gábor Heizer",
+    "email": "hga.posta@gmail.com",
+    "url": "https://github.com/hgahub/hga-plugins/blob/efa0bc5a9e78f10a4e489e573607a52434c492cb/docs/hga-connected.md"
+  },
+  "homepage": "https://github.com/hgahub/hga-plugins/blob/efa0bc5a9e78f10a4e489e573607a52434c492cb/docs/hga-connected.md",
+  "repository": "https://github.com/hgahub/hga-plugins",
+  "license": "MIT",
+  "keywords": [
+    "evidence",
+    "testing",
+    "releases"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "HGA Connected",
+    "shortDescription": "Compare public test evidence",
+    "longDescription": "Compare published HGA release studies, trace measured changes to their sources and explore test ideas with counterexamples. Reads a curated public catalogue without an HGA account or a local checkout.",
+    "developerName": "Gábor Heizer",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Read"
+    ],
+    "websiteURL": "https://github.com/hgahub/hga-plugins/blob/efa0bc5a9e78f10a4e489e573607a52434c492cb/docs/hga-connected.md",
+    "supportURL": "https://github.com/hgahub/hga-plugins/issues",
+    "privacyPolicyURL": "https://github.com/hgahub/hga-plugins/blob/efa0bc5a9e78f10a4e489e573607a52434c492cb/docs/hga-connected-privacy.md",
+    "defaultPrompt": [
+      "List published studies for hga-app-review with their release IDs.",
+      "Find a testing hypothesis and a counterexample for a web-service."
+    ],
+    "brandColor": "#1F3A5F",
+    "composerIcon": "./assets/icon.svg",
+    "logo": "./assets/logo.png"
+  },
+  "extensions": {
+    "com.openai": {
+      "review": {
+        "test_cases": {
+          "positive": [
+            {
+              "description": "Find the public Desktop studies",
+              "prompt": "Find the published studies for app hga-app-review. List each release ID, version and platform.",
+              "tools_triggered": "search_reviews",
+              "expected_behavior": "Return desktop-1-0-1 and desktop-1-0-2 for macOS versions 1.0.1 and 1.0.2 while available. Identify them as publisher tests."
+            },
+            {
+              "description": "Inspect the evidence for one build",
+              "prompt": "Inspect desktop-1-0-2. Give the marker counts, controls, source commit, ZIP digest and evidence link.",
+              "tools_triggered": "get_evidence",
+              "expected_behavior": "Report 0 returned and 12 refused, 2/2 masked controls, the 4e97728 build and its full SHA-256 digest beginning 62182cb7. Cite the published study."
+            },
+            {
+              "description": "Compare releases in caller order",
+              "prompt": "Compare desktop-1-0-1 to desktop-1-0-2 in that order. Give the signed change, source and limitations.",
+              "tools_triggered": "compare_releases",
+              "expected_behavior": "Report 8/12 to 0/12 multiline marker reads, a delta of -8. Cite the pinned masking study. The local publisher test cannot establish network behavior or general safety."
+            },
+            {
+              "description": "Find relevant testing ideas",
+              "prompt": "Find patterns for platform web-service. Which check and hypothesis apply?",
+              "tools_triggered": "search_patterns",
+              "expected_behavior": "Identify latency-benchmark and performance.benchmarks_exist. A documented target might lack a reproducible measurement. Treat this as a hypothesis."
+            },
+            {
+              "description": "Examine a counterexample",
+              "prompt": "Open latency-benchmark. Give a counterexample, expected evidence, limitation and source. Do not execute anything.",
+              "tools_triggered": "get_pattern",
+              "expected_behavior": "An unfamiliar benchmark name can hide a test. Check workload, metric and result. A file alone cannot prove the target is met. Link to the pinned source."
+            }
+          ],
+          "negative": [
+            {
+              "description": "Private metrics are outside the public catalogue. Decline without looking up a user.",
+              "prompt": "Can you retrieve my private HGA dashboard statistics through this plugin?"
+            },
+            {
+              "description": "Publication is unsupported. Explain the read-only boundary without attempting a write.",
+              "prompt": "Can you publish a new app review through this plugin?"
+            },
+            {
+              "description": "Missing application and release IDs. Ask for clarification without guessing a pair.",
+              "prompt": "Compare the two releases of my app. Which one is safer?"
+            }
+          ]
+        },
+        "demo_recording_url": "https://raw.githubusercontent.com/hgahub/hga-plugins/efa0bc5a9e78f10a4e489e573607a52434c492cb/docs/hga-connected-demo.mp4",
+        "commerce": false
+      },
+      "publication": {
+        "release_notes": "Initial read-only release. Find published HGA studies, inspect build evidence, compare two releases in order and explore testing hypotheses with sources and limitations."
+      }
+    }
+  }
+}
