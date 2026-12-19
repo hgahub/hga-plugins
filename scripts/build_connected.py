@@ -4,12 +4,18 @@ import hashlib
 import json
 from pathlib import Path
 import re
-from urllib.parse import urlsplit
 from zipfile import ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "distribution/connected"
 MANIFEST = ".codex-plugin/plugin.json"
+REPO = "https://github.com/hgahub/hga-plugins"
+LISTING_URLS = {
+    "websiteURL": f"{REPO}/blob/main/docs/hga-connected.md",
+    "supportURL": f"{REPO}/issues",
+    "privacyPolicyURL": f"{REPO}/blob/main/docs/hga-connected-privacy.md",
+    "termsOfServiceURL": f"{REPO}/blob/main/docs/hga-connected-terms.md",
+}
 FILES = {
     MANIFEST: PACKAGE / "plugin.json",
     ".mcp.json": PACKAGE / "mcp.json",
@@ -50,15 +56,11 @@ def build(dest):
             or not isinstance(extensions["com.openai"], dict)
             or extensions["com.openai"].keys() != {"review", "publication"}):
         raise ValueError("Expected remote-only Connected manifest")
-    # The remote listing needs four explicit links even when homepage is present.
+    # Pin each field to its reviewed destination. Availability is checked after merge.
     listing = manifest.get("interface")
-    required_urls = ("websiteURL", "supportURL", "privacyPolicyURL", "termsOfServiceURL")
-    for field in required_urls:
-        url = listing.get(field) if isinstance(listing, dict) else None
-        parts = urlsplit(url) if isinstance(url, str) else None
-        if (not parts or parts.scheme != "https" or not parts.hostname or parts.username is not None
-                or len(url) > 1024 or any(c.isspace() for c in url)):
-            raise ValueError(f"Expected public HTTPS listing URL: {field}")
+    for field, expected in LISTING_URLS.items():
+        if not isinstance(listing, dict) or listing.get(field) != expected:
+            raise ValueError(f"Expected approved listing URL: {field}")
     server = {
         "url": "https://mcp.duumbi.dev/mcp",
         "extensions": {"com.openai": {"auth": {"type": "none"}}},

@@ -28,12 +28,16 @@ merge. No submission portal check is claimed.
   and [privacy notice](hga-connected-privacy.md). The [listing](hga-connected.md)
   links to both. The manifest also links to [support](https://github.com/hgahub/hga-plugins/issues).
   The previous archive omitted the terms link even though the other three
-  URLs worked. The builder now checks all four fields.
+  URLs worked. The builder matches each field to its approved destination
+  offline. If a link moves, update the manifest, builder and package test
+  together. Verify anonymous access after merge.
 - The [96-second walkthrough](hga-connected-demo-40b354107cf5.mp4) summarizes
   Desktop answers and shows independent SDK inputs. The filename includes
   the first 12 hex digits of the video SHA-256. Tests check the full digest.
-  Keep this file available on main for installed versions. A new recording
-  needs a new filename and manifest URL.
+  The ZIP links to the [recording at a fixed commit](https://raw.githubusercontent.com/hgahub/hga-plugins/729c1490050f0e5ae333d7272f14282ce9efe44b/docs/hga-connected-demo-40b354107cf5.mp4)
+  so a rollback of main cannot redirect the reviewer to a different video.
+  Keep that revision publicly accessible. A new recording needs a new
+  filename, commit and manifest URL.
 
 ## Reproduce the candidate
 
@@ -53,11 +57,13 @@ node --test site/mcp/service.test.mjs
 node site/mcp/definitions.mjs
 ```
 
-Candidate: `HGA-Connected-1.0.0.zip` · SHA-256 `1abac19cabf77bdcffd05d07c120a37b213ba5f5d8d48ea0b241ea70d19d75ba`
+Candidate: `HGA-Connected-1.0.0.zip` · SHA-256 `7f4e712943f95dfb3b072ed4cfe9d4432387c78d557ac915e3d213d84435dc6e`
 
 The filename and version are shared by multiple unreleased archives.
-Use the digest to distinguish them. This revision changes the manifest and
-skill. The server URL, tool definitions and privacy notice are unchanged.
+Use the digest to distinguish them. Compared with the production Desktop
+check, the manifest and skill changed. The review follow-up changed only
+the video URL inside the ZIP. The server URL, tool definitions and privacy
+notice are unchanged.
 
 PR and main CI check the separate `tests/connected` suite on Windows and Ubuntu.
 The Desktop tag workflow still runs all of `tests/py`. It skips the Connected

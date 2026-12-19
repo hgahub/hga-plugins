@@ -12,6 +12,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 BUILDER = Path("scripts/build_connected.py")
 SKILL = "skills/public-evidence/SKILL.md"
+DEMO_REV = "729c1490050f0e5ae333d7272f14282ce9efe44b"
 DEMO_SHA256 = "40b354107cf5ec7bcacc790693613d71911c7438cab4e75637c8caf89ff5b8d4"
 REPO = "https://github.com/hgahub/hga-plugins"
 DOCS = f"{REPO}/blob/main/docs/"
@@ -77,7 +78,7 @@ def test_connected_is_reproducible_remote_only(tmp_path):
         review = ext["review"]
         assert review["commerce"] is False
         demo_file = f"hga-connected-demo-{DEMO_SHA256[:12]}.mp4"
-        assert review["demo_recording_url"] == f"https://raw.githubusercontent.com/hgahub/hga-plugins/main/docs/{demo_file}"
+        assert review["demo_recording_url"] == f"https://raw.githubusercontent.com/hgahub/hga-plugins/{DEMO_REV}/docs/{demo_file}"
         assert hashlib.sha256((ROOT / "docs" / demo_file).read_bytes()).hexdigest() == DEMO_SHA256
         assert f"({demo_file})" in (ROOT / "docs/hga-connected.md").read_text(encoding="utf-8")
         pos, neg = (review["test_cases"][key] for key in ("positive", "negative"))
@@ -111,7 +112,12 @@ def test_build_boundaries(tmp_path):
         del broken["interface"][field]
         manifest.write_text(json.dumps(broken), encoding="utf-8")
         build(tmp_path / "reject", root, error=field.encode("ascii"))
-    for url in (None, "http://example.org/terms", "https:///terms", "https://user@example.org/terms"):
+    for url in (
+        None, "http://example.org/terms", "https:///terms", "https://user@example.org/terms",
+        "https://github.com:invalid/terms", "https://github.com:99999/terms", "https://[broken/terms",
+        "https://localhost/terms", "https://127.0.0.1/terms", DOCS + "hga-connected-terms.md\x00",
+        DOCS + "hga-connected-privacy.md",
+    ):
         broken = json.loads(original)
         broken["interface"]["termsOfServiceURL"] = url
         manifest.write_text(json.dumps(broken), encoding="utf-8")
