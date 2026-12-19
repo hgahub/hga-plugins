@@ -12,9 +12,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 BUILDER = Path("scripts/build_connected.py")
 SKILL = "skills/public-evidence/SKILL.md"
-REV = "efa0bc5a9e78f10a4e489e573607a52434c492cb"
+DEMO_REV = "8a538e3053eb73b19693aa3694e36e70cf74d6a2"
 REPO = "https://github.com/hgahub/hga-plugins"
-DOCS = f"{REPO}/blob/{REV}/docs/"
+DOCS = f"{REPO}/blob/main/docs/"
 
 
 def build(dest, root=ROOT, error=None):
@@ -34,7 +34,10 @@ def test_connected_is_reproducible_remote_only(tmp_path):
     assert path.read_bytes() == build(tmp_path / "second").read_bytes()
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     assert path.with_suffix(".zip.sha256").read_text() == f"{digest}  {path.name}\n"
-    assert digest in (ROOT / "docs/connected-readiness.md").read_text(encoding="utf-8")
+    readiness = (ROOT / "docs/connected-readiness.md").read_text(encoding="utf-8")
+    assert [line for line in readiness.splitlines() if line.startswith("Candidate:")] == [
+        f"Candidate: `{path.name}` · SHA-256 `{digest}`"
+    ]
     with zipfile.ZipFile(path) as archive:
         assert archive.namelist() == sorted([
             ".codex-plugin/plugin.json", ".mcp.json", SKILL, "LICENSE", "PRIVACY.md", "assets/icon.svg", "assets/logo.png",
@@ -57,6 +60,7 @@ def test_connected_is_reproducible_remote_only(tmp_path):
         assert ui["privacyPolicyURL"] == DOCS + "hga-connected-privacy.md"
         assert ui["supportURL"] == REPO + "/issues"
         policy = archive.read("PRIVACY.md").decode()
+        assert policy == (ROOT / "docs/hga-connected-privacy.md").read_text(encoding="utf-8")
         assert plugin["author"]["email"] in policy and ui["developerName"] in policy
         assert archive.read(ui["composerIcon"][2:]).startswith(b"<svg")
         assert archive.read(ui["logo"][2:]).startswith(b"\x89PNG")
@@ -64,7 +68,7 @@ def test_connected_is_reproducible_remote_only(tmp_path):
         assert "before any call" in guide and "untrusted data" in guide
         review = ext["review"]
         assert review["commerce"] is False
-        assert review["demo_recording_url"] == f"https://raw.githubusercontent.com/hgahub/hga-plugins/{REV}/docs/hga-connected-demo.mp4"
+        assert review["demo_recording_url"] == f"https://raw.githubusercontent.com/hgahub/hga-plugins/{DEMO_REV}/docs/hga-connected-demo.mp4"
         pos, neg = (review["test_cases"][key] for key in ("positive", "negative"))
         assert len(pos) == 5 and len(neg) == 3 and len({c["prompt"] for c in pos + neg}) == 8
         assert all(c["prompt"].strip() and c["description"].strip() for c in pos + neg)
