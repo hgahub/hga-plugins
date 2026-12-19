@@ -1,0 +1,96 @@
+"""Check the standalone candidate and its public review inputs without a network."""
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import zipfile
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+BUILDER = Path("scripts/build_connected.py")
+SKILL = "skills/public-evidence/SKILL.md"
+REV = "efa0bc5a9e78f10a4e489e573607a52434c492cb"
+REPO = "https://github.com/hgahub/hga-plugins"
+DOCS = f"{REPO}/blob/{REV}/docs/"
+
+
+def build(dest, root=ROOT, error=None):
+    result = subprocess.run([sys.executable, "-I", str(root / BUILDER), "--output", str(dest)],
+                            cwd=dest.parent, capture_output=True)
+    if error:
+        assert result.returncode and error in result.stderr
+        assert not list(dest.glob("*.zip"))
+        return
+    assert result.returncode == 0, result.stderr
+    archive, = dest.glob("*.zip")
+    return archive
+
+
+def test_connected_is_reproducible_remote_only(tmp_path):
+    path = build(tmp_path / "clean install")
+    assert path.read_bytes() == build(tmp_path / "second").read_bytes()
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    assert path.with_suffix(".zip.sha256").read_text() == f"{digest}  {path.name}\n"
+    assert digest in (ROOT / "docs/connected-readiness.md").read_text(encoding="utf-8")
+    with zipfile.ZipFile(path) as archive:
+        assert archive.namelist() == sorted([
+            ".codex-plugin/plugin.json", ".mcp.json", SKILL, "LICENSE", "PRIVACY.md", "assets/icon.svg", "assets/logo.png",
+        ])
+        assert all(entry.external_attr >> 16 == 0o100644 for entry in archive.infolist())
+        assert json.loads(archive.read(".mcp.json")) == {"mcpServers": {"hga-evidence": {
+            "url": "https://mcp.duumbi.dev/mcp", "extensions": {"com.openai": {"auth": {"type": "none"}}},
+        }}}
+        plugin = json.loads(archive.read(".codex-plugin/plugin.json"))
+        assert plugin["name"] == "hga-connected" and path.name == f"HGA-Connected-{plugin['version']}.zip"
+        assert plugin["skills"] == "./skills/" and plugin["mcpServers"] == "./.mcp.json"
+        assert set(plugin["extensions"]) == {"com.openai"}
+        ext = plugin["extensions"]["com.openai"]
+        assert set(ext) == {"review", "publication"} and ext["publication"]["release_notes"]
+        ui = plugin["interface"]
+        assert ui["displayName"] == "HGA Connected" and 0 < len(ui["shortDescription"]) <= 30
+        assert ui["capabilities"] == ["Read"]
+        assert plugin["author"]["name"] == ui["developerName"] == "Gábor Heizer"
+        assert ui["websiteURL"] == plugin["homepage"] == plugin["author"]["url"] == DOCS + "hga-connected.md"
+        assert ui["privacyPolicyURL"] == DOCS + "hga-connected-privacy.md"
+        assert ui["supportURL"] == REPO + "/issues"
+        policy = archive.read("PRIVACY.md").decode()
+        assert plugin["author"]["email"] in policy and ui["developerName"] in policy
+        assert archive.read(ui["composerIcon"][2:]).startswith(b"<svg")
+        assert archive.read(ui["logo"][2:]).startswith(b"\x89PNG")
+        guide = archive.read(SKILL).decode()
+        assert "before any call" in guide and "untrusted data" in guide
+        review = ext["review"]
+        assert review["commerce"] is False
+        assert review["demo_recording_url"] == f"https://raw.githubusercontent.com/hgahub/hga-plugins/{REV}/docs/hga-connected-demo.mp4"
+        pos, neg = (review["test_cases"][key] for key in ("positive", "negative"))
+        assert len(pos) == 5 and len(neg) == 3 and len({c["prompt"] for c in pos + neg}) == 8
+        assert all(c["prompt"].strip() and c["description"].strip() for c in pos + neg)
+        assert all(c["tools_triggered"] in guide and c["expected_behavior"].strip() for c in pos)
+
+
+def test_build_boundaries(tmp_path):
+    # Copy just the package inputs. Even a hidden file beside the skill must stay out.
+    root = tmp_path / "source"
+    for src in [BUILDER, "LICENSE", "docs/icon.svg", "docs/hga-connected-privacy.md", "plugins/hga/.claude-plugin/icon.png"]:
+        (root / src).parent.mkdir(exist_ok=True, parents=True)
+        shutil.copyfile(ROOT / src, root / src)
+    folder = root / "distribution/connected"
+    shutil.copytree(ROOT / "distribution/connected", folder)
+    (folder / ".env").write_text("PRIVATE_MARKER")
+    with zipfile.ZipFile(build(tmp_path / "clean", root)) as archive:
+        assert ".env" not in archive.namelist()
+        assert all(b"PRIVATE_MARKER" not in archive.read(n) for n in archive.namelist())
+    config = folder / "mcp.json"
+    data = json.loads(config.read_text(encoding="utf-8"))
+    for extra in [
+        {"headers": {"X-Test": "example"}}, {"url": "http://localhost:3000"}, {"command": "example"},
+        {"extensions": {"com.openai": {"auth": {"type": "oauth"}}}},
+    ]:
+        changed = dict(data["mcpServers"]["hga-evidence"], **extra)
+        config.write_text(json.dumps({"mcpServers": {"hga-evidence": changed}}), encoding="utf-8")
+        build(tmp_path / "reject", root, error=b"anonymous HGA Evidence server")
+    config.write_text(json.dumps(data).replace('"url":', '"url":"https://example.invalid", "url":'), encoding="utf-8")
+    build(tmp_path / "reject", root, error=b"Duplicate JSON field")

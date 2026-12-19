@@ -12,6 +12,8 @@ on:
       - '!plugins/*/README.md'
       - '!plugins/*/docs/**'
       - 'docs/hga-app-review-privacy.md'
+      - 'docs/hga-connected*'
+      - 'docs/connected-readiness.md'
       - 'docs/icon.svg'
   pull_request:
     paths:
@@ -22,6 +24,8 @@ on:
       - '!plugins/*/README.md'
       - '!plugins/*/docs/**'
       - 'docs/hga-app-review-privacy.md'
+      - 'docs/hga-connected*'
+      - 'docs/connected-readiness.md'
       - 'docs/icon.svg'
   workflow_call:
 

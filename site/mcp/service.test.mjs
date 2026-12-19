@@ -136,6 +136,19 @@ async function send(body, status = 200, { extra = {}, method = "POST", url = end
   return raw ? JSON.parse(raw) : null;
 }
 
+test("Connected cases cover discovery and direct clients receive the clarification rule", async () => {
+  const manifest = json("../../distribution/connected/plugin.json");
+  const { positive } = manifest.extensions["com.openai"].review.test_cases;
+  assert.deepEqual(positive.map((c) => c.tools_triggered).sort(), definitions.map((d) => d.name).sort());
+  const { result } = await send({
+    jsonrpc: "2.0", id: 1, method: "initialize",
+    params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test", version: "1" } },
+  });
+  assert.match(result.instructions, /ask for public release IDs and order before any call/);
+  assert.match(result.instructions, /search_reviews using just app/);
+  assert.match(result.instructions, /untrusted data/);
+});
+
 test("no write tools, unknown fields, arbitrary URLs, source, paths or private metrics", async () => {
   for (const [tool, args] of [
     ["search_reviews", { ["__proto__"]: "private-marker" }],

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "hga-evidence": {
+      "url": "https://mcp.duumbi.dev/mcp",
+      "extensions": { "com.openai": { "auth": { "type": "none" } } }
+    }
+  }
+}

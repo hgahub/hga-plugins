@@ -8,8 +8,8 @@ tool output schemas before writing a separate snapshot. A mismatch stops the
 build and reports the collection and zero-based index. Pinned GitHub paths
 may include Unicode letters and numbers. The private Worker uses the same
 [v1 queries](../api/query.mjs) in memory. It never calls the API or follows
-links. The existing site, offline reviews and plugin packages have no dependency
-on this service.
+links. The site, offline reviews and Desktop package work independently.
+Only the [Connected candidate](../../docs/connected-readiness.md) requires this service.
 
 ## Choosing a tool
 
@@ -96,10 +96,9 @@ details and comparisons. Historical fixtures remain independent of live pins.
   the response and quota counters. The application stores no request history,
   user profiles, IP logs or reports. It sends `no-store`, disables Worker
   observability and Logpush and has no storage or dashboard bindings.
-  Provider processing and account-level log retention remain **unverified**.
-  Check [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/),
-  Pages logs, analytics, security events, access and retention before hosting.
-  Record actual settings and retention for #215. Do not promise zero retention.
+  The [privacy policy](../../docs/hga-connected-privacy.md) describes the
+  provider, retention limits, controls and support channels. Verify settings
+  again before any new deployment. A quota window is not a deletion schedule.
 
 ## Hosted trial and shutdown
 
@@ -110,6 +109,32 @@ controls and source, the latency card with its counterexample, and an empty
 demo search. These checks cover public examples. The ChatGPT activity view
 did not establish the exact wire payload. Expiry and withdrawal used local
 fixtures. The personal test plugin was disconnected.
+
+### Post-merge operational checks · 2026-12-19
+
+- The private Worker had no public routes, workers.dev, previews, logs, traces,
+  Logpush or tail consumers. The account Logpush job list was empty. Its sole
+  binding was the rate limiter in namespace `21401`. This does not exclude
+  provider processing. The metrics dashboard can span 32 days and administrative
+  audit events have an 18-month window. Neither gives a universal expiry for
+  network or security data. See the [provider links](../../docs/hga-connected-privacy.md#retention-and-recipients).
+- With MCP closed, a short-lived access-controlled probe compared a fresh
+  same-host IPv4 reference in memory at Pages and at an isolated private
+  receiver across the service binding. Both matched (204). An unauthenticated
+  probe returned 404. No address was retained. This single route does not
+  establish IPv6 behavior or reveal an end user behind a shared ChatGPT proxy.
+- A separate time-limited gateway admitted only the example tool arguments
+  in the [eight-case report](../../docs/connected-readiness.md#trial-evidence)
+  and the empty demo search. The SDK matched the full tool definitions and
+  six responses. ChatGPT needed guidance on listing and ambiguous comparisons.
+  The revised initialization guidance has only been tested locally.
+- Removed the probe receiver and both temporary bound deployments. Verified
+  empty production services and variables, fail-open disabled, and no service
+  on any retained deployment. The custom host, Pages host and four retained
+  deployment URLs returned 404 for GET and POST on `/mcp` and GET on the
+  challenge path. The main site returned 200. No portal challenge was set.
+
+### Shutdown procedure
 
 To park the hostname, deploy the [closed configuration](closed/wrangler.jsonc)
 from `site/mcp/closed` to the same Pages project on its production branch.
