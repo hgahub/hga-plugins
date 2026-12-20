@@ -71,10 +71,7 @@ def test_connected_is_reproducible_remote_only(tmp_path):
         assert archive.read(ui["composerIcon"][2:]).startswith(b"<svg")
         assert archive.read(ui["logo"][2:]).startswith(b"\x89PNG")
         guide = archive.read(SKILL).decode()
-        assert "before any call" in guide and "untrusted data" in guide
-        guidance = " ".join(guide.split())
-        assert "Never infer order from age or version numbers" in guidance
-        assert "Do not claim that no data was transmitted" in guidance
+        assert "untrusted data" in guide
         review = ext["review"]
         assert review["commerce"] is False
         demo_file = f"hga-connected-demo-{DEMO_SHA256[:12]}.mp4"
@@ -85,6 +82,23 @@ def test_connected_is_reproducible_remote_only(tmp_path):
         assert len(pos) == 5 and len(neg) == 3 and len({c["prompt"] for c in pos + neg}) == 8
         assert all(c["prompt"].strip() and c["description"].strip() for c in pos + neg)
         assert all(c["tools_triggered"] in guide and c["expected_behavior"].strip() for c in pos)
+
+
+def test_packaged_replies_before_lookup(tmp_path):
+    # Check what ships. Only a fresh client run can tell us whether the model follows it.
+    with zipfile.ZipFile(build(tmp_path / "replies")) as archive:
+        guide = archive.read(SKILL).decode()
+    limits, separator, lookups = guide.partition("## Public lookups")
+    assert separator and "search_reviews" in lookups
+    guidance = " ".join(limits.split())
+    assert "without calling a tool and stop" in guidance
+    assert "Omit claims about calls or data flow" in guidance
+    assert "Never assign roles by age or version" in guidance
+    assert "ask which should come first" in guidance
+    assert [line[2:] for line in limits.splitlines() if line.startswith("> ")] == [
+        "HGA Connected can only read public evidence. It cannot access private account data or dashboard statistics.",
+        "Which two public release IDs should I compare, and in what order?",
+    ]
 
 
 def test_build_boundaries(tmp_path):

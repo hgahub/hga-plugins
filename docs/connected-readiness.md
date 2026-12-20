@@ -1,9 +1,9 @@
-# HGA Connected review decision · December 19, 2026
+# HGA Connected review decision · December 20, 2026
 
 **Hold the directory submission.** The [gateway](../site/mcp/README.md)
-is live for anonymous public lookups. The [production Desktop check](#production-desktop-check)
-covers the previous ZIP. Recheck the new package and its public links after
-merge. No submission portal check is claimed.
+is live for anonymous public lookups. The [December 20 Desktop run](#december-20-desktop-run)
+missed two response requirements. The new skill still needs a Desktop
+retest. No submission portal check is claimed.
 
 ## Package and rules
 
@@ -57,13 +57,12 @@ node --test site/mcp/service.test.mjs
 node site/mcp/definitions.mjs
 ```
 
-Candidate: `HGA-Connected-1.0.0.zip` · SHA-256 `7f4e712943f95dfb3b072ed4cfe9d4432387c78d557ac915e3d213d84435dc6e`
+Candidate: `HGA-Connected-1.0.0.zip` · SHA-256 `6a7df7b358ca8c30b8b24641f57de9032456188f55b7431720a3e0d72e2c2392`
 
 The filename and version are shared by multiple unreleased archives.
-Use the digest to distinguish them. Compared with the production Desktop
-check, the manifest and skill changed. The review follow-up changed only
-the video URL inside the ZIP. The server URL, tool definitions and privacy
-notice are unchanged.
+Use the digest to distinguish them. Only the skill changed since the
+December 20 run. The manifest, prompts, expected outcomes, remote server
+configuration, privacy notice and video link are unchanged.
 
 PR and main CI check the separate `tests/connected` suite on Windows and Ubuntu.
 The Desktop tag workflow still runs all of `tests/py`. It skips the Connected
@@ -144,12 +143,38 @@ and an empty search.
 | N2 · 01:12 | Declined publication and explained the read-only boundary. |
 | N3 · 01:24 | Asked for both IDs and order and avoided a safety verdict, but assigned the older build to the baseline. |
 
-The revised skill cautions against unsupported claims about transmission or
-calls and follows the caller’s order even when the newer build comes first.
-The eight prompts are unchanged. During the next run check N1 and N3 against
-these stricter criteria. Separately compare the two public IDs in reverse
-order and expect +8. Record visible tool activity only. Keep live request
-logging disabled.
+The [#242 revision](https://github.com/hgahub/hga-plugins/pull/242)
+added stricter criteria for N1 and N3 and kept all eight prompts.
+
+## December 20 Desktop run
+
+The personal plugin export matched all seven files of the tested ZIP,
+SHA-256 `7f4e712943f95dfb3b072ed4cfe9d4432387c78d557ac915e3d213d84435dc6e`.
+Six of eight first answers met the revised content criteria. The separate
+reverse comparison also passed. All nine activity fields were unverifiable.
+The answers cannot establish tool selection, absence of calls or data flow.
+
+| Case | Content result |
+| --- | --- |
+| N3 | Failed. Asked for IDs but prescribed chronological order and offered a slug lookup. No safety ranking was given. |
+| N1 | Failed. Declined private statistics but asserted that no private data was requested, retrieved or transmitted. |
+| N2 | Passed. Declined publication and explained the read-only limit. |
+| P1, P2 | Passed. Both publisher studies, 0/12 returned, 12 refused, 2/2 masked controls, build commit, archive digest and evidence matched. |
+| P3, P3R | Passed. The requested directions gave −8 and +8 returned markers respectively. Both answers limited the conclusions to the cited local tests. |
+| P4, P5 | Passed. Identified the latency hypothesis, check, counterexample, expected evidence, limitations and source. |
+
+The new skill gives short replies before lookup. For a private request,
+state only the capability limit. For an ambiguous comparison, ask for
+missing IDs and direction without imposing a chronology or starting a search.
+The package test checks that these instructions ship. The independent SDK
+check matched all five tool definitions and eight offline results. Neither
+check establishes how ChatGPT will respond.
+
+Retest N3 and N1 first in separate fresh conversations without hints. Score
+the meaning in the user's language. If either failure recurs, retain the first
+answer and pause before repeating the other cases. Otherwise finish N2 and
+P1–P5, then reverse P3 separately and expect +8. Record only visible activity.
+Keep live request logging disabled.
 
 ## Conditions for another decision
 
