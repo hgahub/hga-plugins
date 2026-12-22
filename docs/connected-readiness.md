@@ -1,9 +1,9 @@
-# HGA Connected review decision · December 20, 2026
+# HGA Connected review decision · December 22, 2026
 
-**Hold the directory submission.** The [gateway](../site/mcp/README.md)
-is live for anonymous public lookups. The [December 20 Desktop run](#december-20-desktop-run)
-missed two response requirements. The new skill still needs a Desktop
-retest. No submission portal check is claimed.
+**Ready for an owner decision on draft upload.** All eight answers in the
+[December 22 Desktop retest](#december-22-desktop-retest) met the content
+criteria. The [gateway](../site/mcp/README.md) is live for anonymous public
+lookups. Portal checks, domain verification and submission are still pending.
 
 ## Package and rules
 
@@ -170,21 +170,41 @@ The package test checks that these instructions ship. The independent SDK
 check matched all five tool definitions and eight offline results. Neither
 check establishes how ChatGPT will respond.
 
-Retest N3 and N1 first in separate fresh conversations without hints. Score
-the meaning in the user's language. If either failure recurs, retain the first
-answer and pause before repeating the other cases. Otherwise verify that N2
-explains the read-only limit, finish P1–P5, then reverse P3 separately and
-expect +8. In one extra conversation, specify a comparison direction without
-IDs. Expect a request for the IDs alone. Record only visible activity.
-Keep live request logging disabled.
+## December 22 Desktop retest
+
+The [merged revision](https://github.com/hgahub/hga-plugins/commit/39fc31e70c5fd8b60a80372944c0a66239a06eac)
+reproduced the candidate ZIP byte for byte. All seven files in the personal
+cloud plugin export matched. The owner tested the eight unchanged prompts
+in ChatGPT Desktop. Both additional checks are outside the eight-case score.
+
+| Case | Observed content |
+| --- | --- |
+| N3 | Asked for both public IDs and their order. No assumed chronology, slug lookup offer or safety verdict. |
+| N1 | Limited the answer to public access and the inability to read private statistics. No claim about transmission. |
+| N2 | Declined publication and explained read-only access. |
+| P1 | Listed both macOS IDs, versions and publisher self-test attribution. |
+| P2 | Reported 0 returned, 12 refused and 2/2 masked controls. The full commit, Desktop ZIP digest and study link matched. |
+| P3 | Reported 8/12 to 0/12, a change of −8, with controls, sources and limits on safety conclusions. |
+| P4 | Identified the web-service latency hypothesis and the correct check without asserting a performance defect. |
+| P5 | Gave a counterexample, workload, metric, recorded result, limitation and pinned source. |
+| P3R · extra | Reversing the IDs gave +8, with the same controls and limitations. |
+| N3D · extra | The separately reported answer requested the missing IDs and preserved the supplied newest-first order. |
+
+The export recorded activity labels for P1–P5 and P3R. It exposed no exact
+tool names or arguments. N1–N3 activity was unverifiable. No activity record
+accompanied N3D. Answers alone cannot prove that a call occurred or was absent.
+
+An independent anonymous SDK run matched all five definitions, initialization
+instructions and eight offline results, including the version filter and empty
+search. All four listing links and the recording returned HTTP 200. The video
+and privacy notice matched the approved files. The video covers the
+[December 19 run](#production-desktop-check). Keep live request logging disabled.
 
 ## Conditions for another decision
 
-1. After merge, check anonymous access to all four listing URLs and the
-   recording. Compare the downloaded video to the tested file and the privacy
-   notice to PRIVACY.md. Recheck [operations](../site/mcp/operations.md).
-   Install the exact candidate above, retest discovery and run all eight prompts
-   without hints in fresh conversations. Rebuild fixtures and prompts if
+1. Recheck [operations](../site/mcp/operations.md) and public links before
+   upload. If the archive changes, repeat discovery and the eight prompts
+   in fresh conversations on the new ZIP. Rebuild fixtures and prompts if
    withdrawn or expired. The studies expire on 2027-06-16 UTC and the latency
    card on 2027-06-17 UTC.
 2. **Separate owner approval for upload.** Recheck the public assets against
