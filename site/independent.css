@@ -20,7 +20,8 @@ section { margin-bottom: 1.5rem; break-inside: avoid; }
 .pair > div { background: white; padding: 1rem 1.2rem; border: 1px solid #d5deda; border-radius: .45rem; display: flex; flex-direction: column; }
 .pair > div + div { background: #e6f4ee; border-color: #b6d6c6; }
 .pair b { font: bold .94rem ui-monospace, monospace; color: #12594d; }
-.refs { margin-top: auto; font-size: .815rem; gap: .35rem .85rem; }
+.pair details { margin-top: auto; font-size: .875rem; }
+.refs { margin-top: .5rem; font-size: .815rem; gap: .35rem .85rem; }
 ul { padding: 0; }
 ul li { padding: .65rem 0; border-bottom: 1px solid #d0dad4; }
 summary { font-weight: 650; cursor: pointer; }

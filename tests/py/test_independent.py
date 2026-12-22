@@ -112,6 +112,52 @@ def test_private_comparison_is_bounded_and_repeatable(tmp_path, objects):
             assert re.search(r"/blob/[a-f0-9]{40}/.+#L\d+-L\d+$", href)
 
 
+@pytest.mark.parametrize("app,other", [("qBittorrent", "Prettier"), ("Prettier", "qBittorrent")])
+def test_one_pair_needs_only_its_own_notes_and_sources(app, other, tmp_path, objects, monkeypatch, capsys):
+    args = ["pilot", "--app", app]
+    monkeypatch.setattr(sys, "argv", args + ["--template"])
+    pilot.main()
+    fields = json.loads(capsys.readouterr().out)
+    assert set(fields) == {r.commit for r in pilot.PAIRS[app]}
+    for r in pilot.PAIRS[other]:
+        del objects["refs/tags/" + r.tag]
+    notes = tmp_path / "notes.json"
+    output = tmp_path / "draft.html"
+    monkeypatch.setattr(sys, "argv", args + ["--sources", str(tmp_path), "--notes", str(notes),
+                                            "--output", str(output)])
+    all_notes = draft()
+    notes.write_text(json.dumps(all_notes), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        pilot.main()
+    assert not output.exists()
+    selected = {commit: all_notes[commit] for commit in fields}
+    notes.write_text(json.dumps(selected), encoding="utf-8")
+    pilot.main()
+    html = output.read_text(encoding="utf-8")
+    assert html == pilot.render(tmp_path, selected, app)
+    assert app in html and other not in html and "<nav>" not in html
+    assert pilot.SELECTION_DATES[app] in html and pilot.SELECTION_DATES[other] not in html
+    assert "Publication on hold" in html and "mailto:" in html
+    assert html.count("<summary>Sources</summary>") == sum(map(len, fields.values()))
+    assert all(r.commit in html and r.tag_id in html for r in pilot.PAIRS[app])
+    assert all(r.commit not in html and r.tag_id not in html for r in pilot.PAIRS[other])
+    with pytest.raises(ValueError):
+        pilot.validate(selected)
+    selected.pop(next(iter(selected)))
+    with pytest.raises(ValueError):
+        pilot.validate(selected, app)
+
+
+def test_qbt_source_links_track_both_versions(tmp_path, objects):
+    html = pilot.render(tmp_path, draft())
+    for r, last_registry, history, session, failed_load in zip(
+            pilot.PAIRS["qBittorrent"], (31, 32), (1092, 1106), (1015, 1029), (978, 991)):
+        base = f"/blob/{r.commit}/"
+        assert f"{base}dist/windows/uninstaller.nsh#L22-L{last_registry}" in html
+        for line in (80, 537, history, session, failed_load):
+            assert f"{base}src/gui/search/searchwidget.cpp#L{line}-" in html
+
+
 @pytest.mark.parametrize("target", ["tag", "commit", "range", "dynamic", "package"])
 def test_source_drift_stops_rendering(tmp_path, objects, target):
     qbt, _, cli, _ = RELEASES
