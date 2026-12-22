@@ -9,8 +9,9 @@ for each comparison. The draft, editorial text and review record stay outside th
 The question for a reader is whether a change between two tags matters for their setup.
 We compare selected public source files. The artifact boundary is an annotated Git tag object
 and its peeled commit. [The pins and line selections](independent.py) fix both identities
-and the reviewed paths. The review date in this edition refers to the source selection on
-16 December 2026. A later source selection needs a new review date and fresh decisions.
+and the reviewed paths. Source selection dates are per pair. The qBittorrent references
+were extended on 22 December 2026. The Prettier selection dates from 16 December 2026.
+A later source selection needs a new review date and fresh decisions.
 
 | Comparison | Reading scope | Outside this sample |
 | --- | --- | --- |
@@ -37,7 +38,34 @@ Keep actual transfers, marketing use, retention duration and uninstall outcome u
 Cache cleanup during a run cannot establish what an uninstaller does. A later runtime study needs
 separate permission, an installer or package digest, platform, configuration and a disposable profile.
 
-## Reproduce the private draft
+## Prepare one pair for a decision
+
+Use a private directory outside repositories and sync folders. For a qBittorrent-only
+review, run the following from the HGA root. Fill in the two sets of notes before
+rendering. Only the two selected bare repositories are needed.
+
+```bash
+set -eu
+umask 077
+work=$(mktemp -d)
+for tag in release-5.3.0 release-5.3.1; do
+  git clone --bare --depth 1 --single-branch --branch "$tag" https://github.com/qbittorrent/qBittorrent.git "$work/$tag.git"
+done
+python3 -I site/independent.py --app qBittorrent --template > "$work/notes.json"
+```
+
+After editing the notes, generate the private reading copy.
+
+```bash
+python3 -I site/independent.py --app qBittorrent --sources "$work" --notes "$work/notes.json" --output "$work/qbt.html"
+```
+
+Use `--app Prettier` with its two tags for the other pair. Each mode rejects unrelated or
+missing commits. Record the printed digest for each individual file. Changes to reference
+ranges or layout produce a new digest, so keep earlier drafts with their original HGA revision.
+An earlier decision does not transfer to a regenerated file with different bytes.
+
+## Reproduce the combined private draft
 
 Use Python 3.9+, Git and a trusted HGA checkout. Use a fresh private directory **outside** all
 repositories and sync folders. Fetch just the four public tags. No working tree is created.
