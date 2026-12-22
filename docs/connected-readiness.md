@@ -57,7 +57,7 @@ node --test site/mcp/service.test.mjs
 node site/mcp/definitions.mjs
 ```
 
-Candidate: `HGA-Connected-1.0.0.zip` · SHA-256 `6a7df7b358ca8c30b8b24641f57de9032456188f55b7431720a3e0d72e2c2392`
+Candidate: `HGA-Connected-1.0.0.zip` · SHA-256 `3f93bd690842ece604fdb2c73c80b0a4d517a2243f8f4fa9379137b47d189496`
 
 The filename and version are shared by multiple unreleased archives.
 Use the digest to distinguish them. Only the skill changed since the
@@ -172,8 +172,10 @@ check establishes how ChatGPT will respond.
 
 Retest N3 and N1 first in separate fresh conversations without hints. Score
 the meaning in the user's language. If either failure recurs, retain the first
-answer and pause before repeating the other cases. Otherwise finish N2 and
-P1–P5, then reverse P3 separately and expect +8. Record only visible activity.
+answer and pause before repeating the other cases. Otherwise verify that N2
+explains the read-only limit, finish P1–P5, then reverse P3 separately and
+expect +8. In one extra conversation, specify a comparison direction without
+IDs. Expect a request for the IDs alone. Record only visible activity.
 Keep live request logging disabled.
 
 ## Conditions for another decision

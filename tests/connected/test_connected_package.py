@@ -94,7 +94,10 @@ def test_packaged_replies_before_lookup(tmp_path):
     assert "without calling a tool and stop" in guidance
     assert "Omit claims about calls or data flow" in guidance
     assert "Never assign roles by age or version" in guidance
+    assert "If the order is clear, ask only for the missing public release IDs" in guidance
+    assert "Use this question only when both IDs and the order are missing" in guidance
     assert "ask which should come first" in guidance
+    assert "For writes or publication, explain that HGA Connected is read-only" in guidance
     assert [line[2:] for line in limits.splitlines() if line.startswith("> ")] == [
         "HGA Connected can only read public evidence. It cannot access private account data or dashboard statistics.",
         "Which two public release IDs should I compare, and in what order?",
