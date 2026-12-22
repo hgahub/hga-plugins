@@ -20,7 +20,8 @@ metrics, change a review or run a benchmark.
 [Watch the eight-case walkthrough](hga-connected-demo-40b354107cf5.mp4) (MP4, 96 seconds).
 It summarizes the December 19, 2026 ChatGPT Desktop answers and shows
 independent SDK inputs for the five public tools. The Desktop export did
-not show tool activity. See the [test scope](connected-readiness.md#production-desktop-check)
-for the exact package and two wording changes made after the test.
+not show tool activity. See the [original test scope](connected-readiness.md#production-desktop-check)
+and the [December 22 retest](connected-readiness.md#december-22-desktop-retest)
+for the updated answers on private access and comparison order.
 
 For help, see [support options](hga-connected-privacy.md#your-choices).
