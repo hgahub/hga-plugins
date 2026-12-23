@@ -1,9 +1,9 @@
 # HGA Connected review decision · December 22, 2026
 
-**Ready for an owner decision on draft upload.** All eight answers in the
+**Historical review record.** All eight answers in the
 [December 22 Desktop retest](#december-22-desktop-retest) met the content
-criteria. The [gateway](../site/mcp/README.md) is live for anonymous public
-lookups. Portal checks, domain verification and submission are still pending.
+criteria. The [gateway](../site/mcp/README.md) supported anonymous public
+lookups. Check the publisher portal for the current submission status.
 
 ## Package and rules
 
@@ -16,11 +16,11 @@ lookups. Portal checks, domain verification and submission are still pending.
   role check covered both `api.apps.write` and `api.apps.read`. See the
   [review requirements](https://developers.openai.com/plugins/deploy/app-review).
   Recheck identity, project eligibility and permissions after any change.
-- The [Codex manifest](../distribution/connected/plugin.json) includes the
+- The [Codex manifest](../plugins/hga-connected/.codex-plugin/plugin.json) includes the
   prompts, expected tools and outcomes, video link and release notes.
   Version 1.0.0 introduces anonymous public study lookup, evidence, comparisons
   and test hypotheses. No commerce, UI resource, HGA account or reviewer
-  credentials. The [server entry](../distribution/connected/mcp.json) declares
+  credentials. The [server entry](../plugins/hga-connected/.mcp.json) declares
   `extensions["com.openai"].auth.type` as `none`. If authentication changes,
   stop and revisit the package and reviewer access outside the ZIP.
 - The [MCP listing requirements](https://developers.openai.com/plugins/deploy/submission#listing-metadata)
@@ -64,9 +64,9 @@ Use the digest to distinguish them. Only the skill changed since the
 December 20 run. The manifest, prompts, expected outcomes, remote server
 configuration, privacy notice and video link are unchanged.
 
-PR and main CI check the separate `tests/connected` suite on Windows and Ubuntu.
-The Desktop tag workflow still runs all of `tests/py`. It skips the Connected
-step so a stale Connected digest cannot block the Desktop release.
+The [Codex marketplace](connected-codex.md) installs the same seven files directly.
+Since a release advances both entries on `stable`, PR, main and release CI check
+`tests/connected` on Windows and Ubuntu, including the ZIP digest and file parity.
 
 The ZIP contains seven regular files. Gitleaks 8.30.1 found no secrets after
 extraction. The archive has no executable, local MCP command or Desktop skill.
@@ -91,7 +91,7 @@ explicit filters and labels publisher tests without inferring an author.
 These changes passed local packaging and installation checks. The pilot below
 predates them and did not load the skill.
 
-One temporary ChatGPT conversation ran the [manifest prompts](../distribution/connected/plugin.json)
+One temporary ChatGPT conversation ran the [manifest prompts](../plugins/hga-connected/.codex-plugin/plugin.json)
 with a shared constraint to use only the pilot, public inputs and short English
 answers. Run negatives 3, 1, 2 first, then positives 1–5. The gateway forwarded
 only exact public example arguments for tool calls. The table records visible

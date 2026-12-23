@@ -11,6 +11,7 @@ on:
       - '!docs/**'
       - '!plugins/*/README.md'
       - '!plugins/*/docs/**'
+      - 'plugins/hga-connected/**'
       - 'docs/hga-app-review-privacy.md'
       - 'docs/hga-connected*'
       - 'docs/connected-readiness.md'
@@ -23,6 +24,7 @@ on:
       - '!docs/**'
       - '!plugins/*/README.md'
       - '!plugins/*/docs/**'
+      - 'plugins/hga-connected/**'
       - 'docs/hga-app-review-privacy.md'
       - 'docs/hga-connected*'
       - 'docs/connected-readiness.md'
@@ -56,9 +58,17 @@ jobs:
       - name: Check plugin and marketplace versions
         run: python scripts/version.py
       - run: python -m pytest tests/py -q
-      # The Desktop release reuses this workflow on a version tag.
-      - name: Check the independent Connected candidate
-        if: github.ref_type != 'tag'
+      - uses: actions/setup-node@v4
+        if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.15'
+        with:
+          node-version: 22
+      - name: Install the Codex CLI for the marketplace smoke test
+        if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.15'
+        run: |
+          npm install -g @openai/codex@0.177.3
+          codex --version
+      # The release tag advances the Git marketplace for both plugins.
+      - name: Check the Codex marketplace and Connected package
         run: python -m pytest tests/connected -q
       - name: Build the tested Desktop package
         if: matrix.os == 'ubuntu-24.04' && matrix.python == '3.15'

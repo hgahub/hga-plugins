@@ -1,0 +1,3 @@
+# Codex installs these files directly. Match the ZIP even with core.autocrlf.
+plugins/hga-connected/** text eol=lf
+plugins/hga-connected/assets/logo.png binary

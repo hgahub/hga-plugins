@@ -4,6 +4,13 @@ The `hga` plugin uses stable `X.Y.Z` versions and matching `vX.Y.Z` Git tags.
 Its version must agree in `plugins/hga/.claude-plugin/plugin.json`, `plugins/hga/.codex-plugin/plugin.json` (Codex
 installs the version it reads there) and the `hga` entry of `.claude-plugin/marketplace.json`. The root npm package is private build tooling, not a published package.
 
+The [Codex marketplace](../.agents/plugins/marketplace.json) reads each version from its own
+plugin directory. A release advances the Git source for both entries. Keep Connected's
+version independent of the HGA tag. Its [seven files](../plugins/hga-connected) also supply
+the directory ZIP. Keep the approved candidate frozen during review. A change to the payload
+needs its own version, digest and review decision. Publishing a Git tag leaves the OpenAI
+submission unchanged.
+
 ## Prepare a version PR
 
 1. Start a branch or worktree from the current `origin/main`.
@@ -39,7 +46,9 @@ installs the version it reads there) and the `hga` entry of `.claude-plugin/mark
    Windows the Codex column cannot be checked yet: with codex-cli 0.175.0 the files its sandbox writes are not
    readable to the check (`Permission denied`), and its temporary folders cannot be removed afterwards (the runner
    names them; remove them by hand from an elevated shell). Run the Codex host on macOS or Linux.
-6. Commit, push and open a PR. Wait for CI, then merge. Do not tag the feature branch: squash and rebase
+6. Run the [Connected install checks](connected-codex.md#release-checks) on the candidate
+   and repeat them on `stable` after publication.
+7. Commit, push and open a PR. Wait for CI, then merge. Do not tag the feature branch: squash and rebase
    merges can change its commit SHA.
 
 Use `python3 scripts/version.py` to check consistency without modifying files. CI runs this check alongside

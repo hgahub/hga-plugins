@@ -11,6 +11,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 BUILDER = Path("scripts/build_connected.py")
+PACKAGE = Path("plugins/hga-connected")
 SKILL = "skills/public-evidence/SKILL.md"
 DEMO_REV = "729c1490050f0e5ae333d7272f14282ce9efe44b"
 DEMO_SHA256 = "40b354107cf5ec7bcacc790693613d71911c7438cab4e75637c8caf89ff5b8d4"
@@ -28,6 +29,35 @@ def build(dest, root=ROOT, error=None):
     assert result.returncode == 0, result.stderr
     archive, = dest.glob("*.zip")
     return archive
+
+
+def test_codex_marketplace(tmp_path):
+    def read(path):
+        return json.loads((ROOT / path).read_text(encoding="utf-8"))
+
+    codex = read(".agents/plugins/marketplace.json")
+    claude = read(".claude-plugin/marketplace.json")
+    assert codex["name"] == claude["name"] == "hga-plugins"
+    assert [entry["name"] for entry in claude["plugins"]] == ["hga"]
+    assert sorted(entry["name"] for entry in codex["plugins"]) == ["hga", "hga-connected"]
+    for entry in codex["plugins"]:
+        name = entry["name"]
+        assert entry["source"] == {"source": "local", "path": f"./plugins/{name}"}
+        assert entry["policy"] == {"installation": "AVAILABLE", "authentication": "ON_INSTALL"}
+        assert read(f"plugins/{name}/.codex-plugin/plugin.json")["name"] == name
+
+    # A Git install copies the whole directory, including files the ZIP would skip.
+    folder = ROOT / PACKAGE
+    files = {}
+    for path in folder.rglob("*"):
+        assert not path.is_symlink()
+        if path.is_file():
+            files[path.relative_to(folder).as_posix()] = path.read_bytes()
+    with zipfile.ZipFile(build(tmp_path / "marketplace")) as archive:
+        assert files == {name: archive.read(name) for name in archive.namelist()}
+    assert files["LICENSE"].decode() == (ROOT / "LICENSE").read_text(encoding="utf-8")
+    assert files["assets/icon.svg"].decode() == (ROOT / "docs/icon.svg").read_text(encoding="utf-8")
+    assert files["assets/logo.png"] == (ROOT / "plugins/hga/.claude-plugin/icon.png").read_bytes()
 
 
 def test_connected_is_reproducible_remote_only(tmp_path):
@@ -107,16 +137,15 @@ def test_packaged_replies_before_lookup(tmp_path):
 def test_build_boundaries(tmp_path):
     # Copy just the package inputs. Even a hidden file beside the skill must stay out.
     root = tmp_path / "source"
-    for src in [BUILDER, "LICENSE", "docs/icon.svg", "docs/hga-connected-privacy.md", "plugins/hga/.claude-plugin/icon.png"]:
-        (root / src).parent.mkdir(exist_ok=True, parents=True)
-        shutil.copyfile(ROOT / src, root / src)
-    folder = root / "distribution/connected"
-    shutil.copytree(ROOT / "distribution/connected", folder)
+    (root / BUILDER).parent.mkdir(parents=True)
+    shutil.copyfile(ROOT / BUILDER, root / BUILDER)
+    folder = root / PACKAGE
+    shutil.copytree(ROOT / PACKAGE, folder)
     (folder / ".env").write_text("PRIVATE_MARKER")
     with zipfile.ZipFile(build(tmp_path / "clean", root)) as archive:
         assert ".env" not in archive.namelist()
         assert all(b"PRIVATE_MARKER" not in archive.read(n) for n in archive.namelist())
-    manifest = folder / "plugin.json"
+    manifest = folder / ".codex-plugin/plugin.json"
     original = manifest.read_bytes()
     extensions = json.loads(original)["extensions"]
     extensions["com.openai"]["requires_local_executor"] = True
@@ -140,7 +169,7 @@ def test_build_boundaries(tmp_path):
         manifest.write_text(json.dumps(broken), encoding="utf-8")
         build(tmp_path / "reject", root, error=b"termsOfServiceURL")
     manifest.write_bytes(original)
-    config = folder / "mcp.json"
+    config = folder / ".mcp.json"
     data = json.loads(config.read_text(encoding="utf-8"))
     for extra in [
         {"headers": {"X-Test": "example"}}, {"url": "http://localhost:3000"}, {"command": "example"},
