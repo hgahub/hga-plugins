@@ -1,0 +1,20 @@
+{
+  "name": "hga-plugins",
+  "interface": {
+    "displayName": "HGA Plugins"
+  },
+  "plugins": [
+    {
+      "name": "hga",
+      "source": { "source": "local", "path": "./plugins/hga" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    },
+    {
+      "name": "hga-connected",
+      "source": { "source": "local", "path": "./plugins/hga-connected" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Developer Tools"
+    }
+  ]
+}

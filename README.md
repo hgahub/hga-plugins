@@ -1,7 +1,7 @@
 # hga-plugins
 
-Claude Code plugins by [hgahub](https://github.com/hgahub), in one plugin marketplace (`hga-plugins`). The planning
-skills and the app review also run under Codex ([Codex](#codex)).
+The `hga-plugins` marketplace offers HGA for local development in Claude Code and Codex.
+[HGA Connected](#hga-connected-for-codex) adds public evidence lookups as a separate Codex plugin.
 
 > The panes are experimental: they use Claude Code's mod API, which is in early access and may change between
 > releases, and the plugin's [versioning](plugins/hga/README.md#versioning-and-stability) does not cover them. Checked
@@ -24,6 +24,15 @@ Installed it under the old name, `hgahub/claude-plugins`? It keeps updating: Git
 
 ### Codex
 
+Register the marketplace once, then choose HGA, [Connected](#hga-connected-for-codex) or both.
+If you already follow `stable`, run `codex plugin marketplace upgrade hga-plugins` instead.
+
+```sh
+codex plugin marketplace add hgahub/hga-plugins --ref stable
+```
+
+#### HGA for local development
+
 For just the review workflow, see the [standalone HGA App Review Desktop test package](docs/app-review-desktop.md)
 and its [privacy policy](docs/hga-app-review-privacy.md). Desktop 1.0.3 has its own version and checksum. It is not listed in the OpenAI Plugin Directory.
 
@@ -31,7 +40,6 @@ The planning chain (`hga:init`, `hga:knowledge`, `hga:intent`, `hga:new-issue`, 
 `hga:app-review` install into the Codex CLI from the same repository and branch:
 
 ```
-codex plugin marketplace add hgahub/hga-plugins --ref stable
 codex plugin add hga@hga-plugins
 ```
 
@@ -50,6 +58,22 @@ implementation, testing, and review.
 
 **[Follow the Quickstart](https://github.com/hgahub/hga-plugins/blob/stable/docs/quickstart.md)** to install hga
 and run it on a small issue in your own repository.
+
+#### HGA Connected for Codex
+
+Choose Connected for public release comparisons and testing ideas. It includes the
+`public-evidence` skill and five read-only tools at `https://mcp.duumbi.dev/mcp`.
+It works independently of `hga`. For a review of your own checkout, use `hga:app-review` above.
+
+After [registering the marketplace](#codex), use this command once the [stable release](https://github.com/hgahub/hga-plugins/tree/stable)
+includes the [Codex catalogue](.agents/plugins/marketplace.json). The HGA 1.6.0 release predates this entry.
+
+```sh
+codex plugin add hga-connected@hga-plugins
+```
+
+Use only one Connected provider in each profile. The plugin configures MCP itself.
+See [verification, updates and removal](docs/connected-codex.md).
 
 ## Plugins
 

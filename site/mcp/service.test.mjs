@@ -137,7 +137,7 @@ async function send(body, status = 200, { extra = {}, method = "POST", url = end
 }
 
 test("Connected cases cover discovery and direct clients receive the clarification rule", async () => {
-  const manifest = json("../../distribution/connected/plugin.json");
+  const manifest = json("../../plugins/hga-connected/.codex-plugin/plugin.json");
   const { positive } = manifest.extensions["com.openai"].review.test_cases;
   assert.deepEqual(positive.map((c) => c.tools_triggered).sort(), definitions.map((d) => d.name).sort());
   const { result } = await send({

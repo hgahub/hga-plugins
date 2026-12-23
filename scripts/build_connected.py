@@ -7,7 +7,7 @@ import re
 from zipfile import ZipFile, ZipInfo
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = ROOT / "distribution/connected"
+PACKAGE = ROOT / "plugins/hga-connected"
 MANIFEST = ".codex-plugin/plugin.json"
 REPO = "https://github.com/hgahub/hga-plugins"
 LISTING_URLS = {
@@ -16,15 +16,9 @@ LISTING_URLS = {
     "privacyPolicyURL": f"{REPO}/blob/main/docs/hga-connected-privacy.md",
     "termsOfServiceURL": f"{REPO}/blob/main/docs/hga-connected-terms.md",
 }
-FILES = {
-    MANIFEST: PACKAGE / "plugin.json",
-    ".mcp.json": PACKAGE / "mcp.json",
-    "skills/public-evidence/SKILL.md": PACKAGE / "SKILL.md",
-    "assets/icon.svg": ROOT / "docs/icon.svg",
-    "assets/logo.png": ROOT / "plugins/hga/.claude-plugin/icon.png",
-    "LICENSE": ROOT / "LICENSE",
-    "PRIVACY.md": ROOT / "docs/hga-connected-privacy.md",
-}
+# The marketplace installs this directory directly. Keep the ZIP allowlist explicit.
+FILES = (MANIFEST, ".mcp.json", "skills/public-evidence/SKILL.md",
+         "assets/icon.svg", "assets/logo.png", "LICENSE", "PRIVACY.md")
 
 
 def unique_fields(pairs):
@@ -37,7 +31,8 @@ def unique_fields(pairs):
 
 def build(dest):
     entries = {}
-    for name, path in sorted(FILES.items()):
+    for name in sorted(FILES):
+        path = PACKAGE / name
         if path.resolve() != path or not path.is_file():
             raise ValueError(f"Expected a regular package source: {name}")
         data = path.read_bytes()
