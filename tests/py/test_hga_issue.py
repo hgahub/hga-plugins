@@ -551,6 +551,33 @@ def test_issue_skill_requires_a_writer_even_without_the_step_tool():
     assert "If neither writer works, stop before the claim" in skill
 
 
+def test_issue_decisions_reach_the_draft_before_codex_stops():
+    skill = (SCRIPTS / "issue" / "SKILL.md").read_text(encoding="utf-8")
+    decisions = skill.split("## 4. Decisions")[1].split("## 5.")[0]
+    pr = skill.split("## 7. Commit and PR")[1].split("## 7a.")[0]
+    before_push, push, publication = pr.partition("git push")
+    assert push and "Before every push" in before_push and "missing approvals" in before_push
+    draft, stop, _ = publication.partition("stop here.")
+    assert stop and "gh pr create --draft" in draft
+    assert "running list" in decisions and "review fixes" in decisions
+    assert "Never invent alternatives" in decisions
+    assert "**Maintainer decisions**" in draft and "**Agent decisions**" in draft
+    assert "Choice | Alternatives considered | Reason | Downside" in draft
+    assert "No material agent decisions" in draft and "missing notes" in draft
+    readback = re.search(r"gh pr view .*?--json ([\w,]+)", draft)
+    assert readback and {"body", "isDraft", "closingIssuesReferences"} <= set(readback[1].split(","))
+
+
+def test_issue_review_revisits_decisions_before_independent_verification():
+    skill = (SCRIPTS / "issue" / "SKILL.md").read_text(encoding="utf-8")
+    step = skill.split("## 8. Review")[1].split("## 9.")[0]
+    review, independent, _ = step.partition("6. **Done review")
+    assert independent
+    assert "Decisions" in review and "diff" in review
+    assert "approval" in review and "issue" in review
+    assert "read back" in review and "after each fix" in review and "before pushing" in review
+
+
 def test_issue_skill_references_resolve():
     # #29: every reference the core points to exists, and every reference file has a pointer
     issue = SCRIPTS / "issue"
