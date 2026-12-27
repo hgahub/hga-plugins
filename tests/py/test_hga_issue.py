@@ -551,6 +551,29 @@ def test_issue_skill_requires_a_writer_even_without_the_step_tool():
     assert "If neither writer works, stop before the claim" in skill
 
 
+def test_issue_decisions_reach_the_draft_before_codex_stops():
+    skill = (SCRIPTS / "issue" / "SKILL.md").read_text(encoding="utf-8")
+    decisions = skill.split("## 4. Decisions")[1].split("## 5.")[0]
+    pr, stop, _ = skill.split("## 7. Commit and PR")[1].partition("stop here.")
+    assert stop and "## 8. Review" not in pr
+    assert "running list" in decisions and "review fixes" in decisions
+    assert "Never invent alternatives" in decisions
+    assert "**Maintainer decisions**" in pr and "**Agent decisions**" in pr
+    assert "Choice | Alternatives considered | Reason | Downside" in pr
+    assert "No material agent decisions" in pr
+    readback = re.search(r"gh pr view .*?--json ([\w,]+)", pr)
+    assert readback and {"body", "isDraft", "closingIssuesReferences"} <= set(readback[1].split(","))
+
+
+def test_issue_review_revisits_decisions_before_independent_verification():
+    skill = (SCRIPTS / "issue" / "SKILL.md").read_text(encoding="utf-8")
+    review, independent, _ = skill.split("## 8. Review")[1].partition("6. **Done review")
+    assert independent
+    assert "Decisions" in review and "diff" in review
+    assert "approval" in review and "issue" in review
+    assert "read back" in review and "after each fix" in review
+
+
 def test_issue_skill_references_resolve():
     # #29: every reference the core points to exists, and every reference file has a pointer
     issue = SCRIPTS / "issue"

@@ -53,6 +53,15 @@ def test_restart_isolation_and_history(portable, tmp_path):
     assert not (tmp_path / "legacy").exists()
 
 
+def test_late_agent_choice_replaces_inapplicable_decisions(portable):
+    run = json.loads(portable("run-start"))["run"]
+    portable("step", "--step", "4", "--state", "not_applicable", "--evidence", "Risk: low", run=run, rev=1)
+    choice = "Agent chose a collapsed source list"
+    portable("step", "--step", "4", "--state", "done", "--evidence", choice, run=run, rev=2)
+    step = json.loads(portable("run-show", run=run))["state"]["steps"][4]
+    assert step["state"] == "done" and step["evidence"] == choice
+
+
 def test_concurrent_writers_commit_exactly_one_successor(portable):
     from issue_state import Run
     run = json.loads(portable("run-start"))["run"]

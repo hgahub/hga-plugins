@@ -352,11 +352,24 @@ Follow the host's branch prefix and worktree location. Defaults are `fix/`, `fea
 
 ## 4. Decisions
 
-If the user asks for it, or a decision is a real coin toss, and a decision skill is installed (e.g. `typesafe`),
-use it: at most three rounds; low confidence means the question lacks a consequence — re-ask rather than take
-the winner. Otherwise ask with `AskUserQuestion`. Scope: start from the acceptance criteria; a sibling bug fixed
-by **the same mechanism** fits if tested, everything else is a follow-up. With a `high` class, read
-`${CLAUDE_SKILL_DIR}/references/high-risk.md`.
+Keep a running list in the run's private scratchpad through implementation, testing and review fixes.
+Separate explicit maintainer decisions from choices you make within your authority. Record an agent
+choice when the request, accepted intent, issue and project conventions leave room for judgment and
+another reasonable option would materially change the experience, behavior, design or operation of
+the software. Skip routine details. If approval is required, ask **before** acting. For `high`, the
+maintainer decides.
+
+As each choice arises, note the choice, alternatives actually considered, practical reason and downside.
+Never invent alternatives. If none were recorded, say so. Replace superseded choices as the work changes.
+Keep step 4's short evidence current, including changing `not_applicable` to `done` if a decision arises later.
+
+If the user requests decision support or the options are genuinely tied, use an installed decision skill
+(e.g. `typesafe`) for at most three rounds. On low confidence, clarify the consequences and ask again.
+For unresolved questions and required approvals, ask the maintainer with the host's question tool or in text.
+With a `high` class, read `${CLAUDE_SKILL_DIR}/references/high-risk.md`.
+
+Start from the acceptance criteria. A sibling bug fixed by **the same mechanism** fits if tested.
+Everything else is a follow-up.
 
 ## 5. Build and automated tests
 
@@ -397,15 +410,21 @@ by **the same mechanism** fits if tested, everything else is a follow-up. With a
      what is left). **With `labels.closing`:** always `Ref #<n>`, never a closing keyword.
   2. **The bug** (or **The need**) — the mechanism, at file:line level
   3. **The fix** — bullets
-  4. **Decisions** — question · decision · who / confidence, if any
+  4. **Decisions** — reconcile step 4's list with the current diff before opening even a draft PR.
+     Check for missing choices, conflicts with the issue and missing approvals. Resolve conflicts and
+     approval gaps with the maintainer before publishing. Use the configured language and only share
+     details safe for the repository.
+     - **Maintainer decisions** — question · decision · who / confidence, if any. Cite the source when available.
+     - **Agent decisions** — one row per material choice (`Choice | Alternatives considered | Reason | Downside`).
+       If there were none, write “No material agent decisions.” If notes are missing, flag the gap instead.
   5. **Tests** — what fails on the base; the gate's numbers
   6. **Live user test** — the verdict, then date, commit, environment, browser, start path, per-criterion
      result, fix rounds
   7. **Review** — filled in after step 8: round · commit · fix; or the maintainer's closing with the follow-up link
   8. **Not part of this PR (follow-up)** — the follow-up issues' links (7a)
   9. **Risk** — step 5's `Risk:` line; for **high**, read `${CLAUDE_SKILL_DIR}/references/high-risk.md`
-- **Read back the PR** with `gh pr view <pr> --repo <owner/repo> --json isDraft,closingIssuesReferences`.
-  Check the issue link against the rules above. Fix the body and re-read if wrong.
+- **Read back the PR** with `gh pr view <pr> --repo <owner/repo> --json isDraft,closingIssuesReferences,body`.
+  Check the issue link and the published Decisions section against the rules above. Fix the body and re-read if wrong.
   Portable runs require `isDraft` to be true. If missing or false, report the blocked handoff.
   Leave an existing ready PR in its current state.
 - **Machine check:** `HGA evidence <owner/repo> <n> --step 7 --worktree ../<repo>-<n> --pr <pr>`, with `--partial`
@@ -420,6 +439,12 @@ After the check passes, record step 7 as done, show the open checklist and stop 
 Read `${CLAUDE_SKILL_DIR}/references/follow-ups.md` when a finding is to become a follow-up issue.
 
 ## 8. Review
+
+On every track, compare the PR's Decisions with the current diff and issue during local review. Look
+for omitted choices, conflicts with the issue and actions that required approval. Stop and consult the
+maintainer if approval was missing. After any correction and after each fix round (including done-review
+fixes), update the affected Decisions in the latest PR body, preserve unrelated edits and read back
+the result as in step 7. Keep this check separate from the independent acceptance review.
 
 | Class | Local review | Bot (`review.provider` ≠ `local`) |
 |---|---|---|

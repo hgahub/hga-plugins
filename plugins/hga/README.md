@@ -484,6 +484,23 @@ file): the machine's tokens and cost estimate by host and model per day or week.
 [`/hga:dashboard refresh`](skills/dashboard/SKILL.md) uploads new rows. Its link is kept as `dashboard_url` in the machine configuration.
 Whoever can open the dashboard can read the attached rows; it is private until you share it.
 
+## Decisions in an issue PR
+
+[`/hga:issue`](skills/issue/SKILL.md#4-decisions) tracks material choices as work proceeds. The PR's
+**Decisions** section distinguishes what the maintainer specified from what the agent chose. Codex
+includes it in the draft. In the full Claude Code workflow, local review checks it against the diff
+and the agent updates it after fixes. The list is self-reported. Existing approval rules still apply.
+
+For example, the maintainer asked for a source link under each finding and left its presentation open.
+The agent might report the following under **Agent decisions**.
+
+| Choice | Alternatives considered | Reason | Downside |
+|---|---|---|---|
+| Collapse sources under each finding | Show every link inline | Keep findings easy to scan | Readers need an extra click to check a source |
+
+If the project already prescribes that layout and the change only applies it, the entry reads
+“No material agent decisions.”
+
 ## Review providers
 
 | Provider | How it is asked | Waiting |
