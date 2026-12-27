@@ -270,7 +270,7 @@ It runs three times:
 
 A ➖ step goes to the pane as `not_applicable` with its `Risk:` line (quick: and its `Size:` line), and the PR
 and report say "not applicable (low)" or "(quick)". Step 4 precedes the class: if nothing was decided, report it `done` ("nothing to decide: …"), then
-`not_applicable` if step 5 says low or quick.
+`not_applicable` if step 5 says low or quick and there are still no decisions.
 
 ## What is allowed in advance, and what is not
 
@@ -363,8 +363,8 @@ As each choice arises, note the choice, alternatives actually considered, practi
 Never invent alternatives. If none were recorded, say so. Replace superseded choices as the work changes.
 Keep step 4's short evidence current, including changing `not_applicable` to `done` if a decision arises later.
 
-If the user requests decision support or the options are genuinely tied, use an installed decision skill
-(e.g. `typesafe`) for at most three rounds. On low confidence, clarify the consequences and ask again.
+If the user requests decision support or the options are genuinely tied, use a decision skill
+(e.g. `typesafe`) if available, for at most three rounds. On low confidence, clarify the consequences and ask again.
 For unresolved questions and required approvals, ask the maintainer with the host's question tool or in text.
 With a `high` class, read `${CLAUDE_SKILL_DIR}/references/high-risk.md`.
 
@@ -396,6 +396,10 @@ Everything else is a follow-up.
 
 ## 7. Commit and PR
 
+- **Before every push**, including review fixes, compare step 4's list with the current diff and issue.
+  Check for omitted choices, conflicts and missing approvals. Stop and resolve conflicts or approval
+  gaps with the maintainer first, including any decision that now requires approval because risk rose.
+  If the resolution changes the code, repeat the affected checks.
 - Commit: `fix(#<n>): <summary in the configured language>`; the body explains the mechanism, ends with
   `Ref #<n>`. The closing keyword goes only into the PR description.
 - `git push -u origin <branch>`, then create the PR for your workflow.
@@ -410,13 +414,12 @@ Everything else is a follow-up.
      what is left). **With `labels.closing`:** always `Ref #<n>`, never a closing keyword.
   2. **The bug** (or **The need**) — the mechanism, at file:line level
   3. **The fix** — bullets
-  4. **Decisions** — reconcile step 4's list with the current diff before opening even a draft PR.
-     Check for missing choices, conflicts with the issue and missing approvals. Resolve conflicts and
-     approval gaps with the maintainer before publishing. Use the configured language and only share
-     details safe for the repository.
+  4. **Decisions** — include the reconciled list even in a draft. Use the configured language and only
+     share details safe for the repository.
      - **Maintainer decisions** — question · decision · who / confidence, if any. Cite the source when available.
      - **Agent decisions** — one row per material choice (`Choice | Alternatives considered | Reason | Downside`).
-       If there were none, write “No material agent decisions.” If notes are missing, flag the gap instead.
+       Flag missing notes, including after a restart. Report observable choices and mark unknown details
+       as unrecorded. Only write “No material agent decisions” when the notes and diff support it.
   5. **Tests** — what fails on the base; the gate's numbers
   6. **Live user test** — the verdict, then date, commit, environment, browser, start path, per-criterion
      result, fix rounds
@@ -442,9 +445,10 @@ Read `${CLAUDE_SKILL_DIR}/references/follow-ups.md` when a finding is to become 
 
 On every track, compare the PR's Decisions with the current diff and issue during local review. Look
 for omitted choices, conflicts with the issue and actions that required approval. Stop and consult the
-maintainer if approval was missing. After any correction and after each fix round (including done-review
-fixes), update the affected Decisions in the latest PR body, preserve unrelated edits and read back
-the result as in step 7. Keep this check separate from the independent acceptance review.
+maintainer if approval was missing. Repeat step 7's decision check before pushing any fix. Correct
+omissions and refresh Decisions after each fix round, including done-review fixes. Preserve unrelated
+edits in the latest PR body and read back the result as in step 7. Keep this check separate from the
+independent acceptance review.
 
 | Class | Local review | Bot (`review.provider` ≠ `local`) |
 |---|---|---|
